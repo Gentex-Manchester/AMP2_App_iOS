@@ -48,8 +48,7 @@ struct AMP2_App_iOSApp: App {
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
     @AppStorage("orientationMode") private var orientationMode: OrientationMode = .portrait
 
-    /// The app's only observable objects; see requirements/ble-parity-plan.md
-    /// decision 0.4.
+    /// The app's only observable objects
     @State private var headsetSession: HeadsetSession
     @State private var headsetSettings: HeadsetSettingsSync
 
