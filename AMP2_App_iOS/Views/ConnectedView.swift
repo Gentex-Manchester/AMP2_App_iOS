@@ -15,7 +15,7 @@ struct ConnectedView: View {
     
     var body: some View {
         let disabledBg = MediaItem(
-            name: "enabled_bg_texture",
+            name: "grid_active",
             type: .gif,
         )
         

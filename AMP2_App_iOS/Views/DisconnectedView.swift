@@ -14,7 +14,7 @@ struct DisconnectedView: View {
 
     var body: some View {
         let disabledBg = MediaItem(
-            name: "disabled_bg_texture",
+            name: "grid_inactive",
             type: .image,
         )
         
