@@ -9,17 +9,24 @@ import SwiftUI
 
 struct ContentView: View {
     @AppStorage("orientationMode") private var orientationMode: OrientationMode = .portrait
+    @AppStorage("showOnboarding") private var showOnboarding: Bool = true
+    
     @State private var showDisconnectedAlert = false
+    
     @Environment(HeadsetSession.self) private var headsetSession
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
             Group {
-                if headsetSession.state.isConnected {
-                    ConnectedView()
+                if (showOnboarding) {
+                    OnboardingView(onDismiss: { showOnboarding = false })
                 } else {
-                    DisconnectedView()
+                    if headsetSession.state.isConnected {
+                        ConnectedView()
+                    } else {
+                        DisconnectedView()
+                    }
                 }
             }
         }

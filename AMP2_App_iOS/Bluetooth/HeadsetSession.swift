@@ -118,6 +118,7 @@ final class HeadsetSession: NSObject {
     override init() {
         super.init()
         // Main-queue callbacks let the delegate methods use MainActor.assumeIsolated.
+        // TODO: Need to move this out of init to avoid causing a permission prompt to appear as soon as the app is opened for the first time
         centralManager = CBCentralManager(
             delegate: self,
             queue: nil,
