@@ -87,7 +87,7 @@ struct PacketConsoleView: View {
         }
     }
 
-    private func regionLockText(_ lock: CompatibleProduct.RegionLock?) -> String {
+    private func regionLockText(_ lock: KnownProduct.RegionLock?) -> String {
         switch lock {
         case .northAmerica: return "North America (selector hidden)"
         case .europe: return "Europe (selector hidden)"

@@ -9,7 +9,7 @@ import Foundation
 
 /// Part number, parsed for region lock. Variant (`1004257` Flagship, `1004058` Base)
 /// is not branched on — custom teams work on every headset.
-struct CompatibleProduct: Equatable, Sendable {
+struct KnownProduct: Equatable, Sendable {
 
     /// Echoes the query's trailing bytes.
     static let responseHeader: [UInt8] = [0x00, 0x1d, 0x41, 0x0c, 0x00, 0x00, 0x00, 0x2f]
@@ -23,6 +23,12 @@ struct CompatibleProduct: Equatable, Sendable {
         case "1004257-2211-1211": return String(localized: "AMP® 2.0 Elite")
         case "1004257-2261-1211": return String(localized: "AMP® 2.0 Elite")
         case "1004257-2271-1211": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2201-1011": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2211-1011": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2261-1011": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2201-1311": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2211-1311": return String(localized: "AMP® 2.0 Elite")
+        case "1004257-2261-1311": return String(localized: "AMP® 2.0 Elite")
         case "1004257-1201-1201": return String(localized: "Elite Test Unit")
         default: return nil
         // TODO: Add remaining known part numbers
@@ -35,9 +41,14 @@ struct CompatibleProduct: Equatable, Sendable {
         case "1004257-2211-1211": return "headset_black"
         case "1004257-2261-1211": return "headset_rangergreen"
         case "1004257-2271-1211": return "headset_coyotebrown"
+        case "1004257-2201-1011": return "headset_tan"
+        case "1004257-2211-1011": return "headset_black"
+        case "1004257-2261-1011": return "headset_rangergreen"
+        case "1004257-2201-1311": return "headset_tan"
+        case "1004257-2211-1311": return "headset_black"
+        case "1004257-2261-1311": return "headset_rangergreen"
         case "1004257-1201-1201": return "headset_tan"
         default: return nil
-        // TODO: Add remaining known part numbers
         }
     }
 
@@ -63,7 +74,7 @@ struct CompatibleProduct: Equatable, Sendable {
     }
 
     /// Fixed header, then a NUL-terminated ASCII part number.
-    static func parse(_ data: Data) throws -> CompatibleProduct {
+    static func parse(_ data: Data) throws -> KnownProduct {
         let bytes = [UInt8](data)
         guard bytes.count > responseHeader.count,
               Array(bytes.prefix(responseHeader.count)) == responseHeader else {
@@ -75,11 +86,11 @@ struct CompatibleProduct: Equatable, Sendable {
             .prefix { $0 != 0x00 }
 
         guard !ascii.isEmpty,
-              let partNumber = String(bytes: ascii, encoding: .ascii),
+              let partNumber = String(bytes: ascii, encoding: .ascii)?.filter({ !$0.isLetter }),
               partNumber.contains(where: \.isNumber) else {
             throw LTCProtocolError.unreadablePartNumber(hex: data.ltcHexString)
         }
 
-        return CompatibleProduct(partNumber: partNumber)
+        return KnownProduct(partNumber: partNumber)
     }
 }

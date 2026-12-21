@@ -90,9 +90,9 @@ final class HeadsetSession: NSObject {
     // MARK: - Device Information
 
     /// Product details, requested once GATT resolves and determined using part number. `nil` until it answers.
-    private(set) var productDetails: CompatibleProduct?
+    private(set) var productDetails: KnownProduct?
     
-    private var partNumberContinuation: CheckedContinuation<CompatibleProduct, Error>?
+    private var partNumberContinuation: CheckedContinuation<KnownProduct, Error>?
     
     private var partNumberTimeoutTask: Task<Void, Never>?
     
@@ -343,7 +343,7 @@ final class HeadsetSession: NSObject {
     /// Matched by header (`00 1d 41 0c`, unused by config responses). One request
     /// at a time; cached after the first success.
     @discardableResult
-    func requestPartNumber(timeout: Duration = .seconds(5)) async throws -> CompatibleProduct {
+    func requestPartNumber(timeout: Duration = .seconds(5)) async throws -> KnownProduct {
         if let productDetails { return productDetails }
         guard state.isConnected else { throw HeadsetError.notConnected }
         guard partNumberContinuation == nil else { throw HeadsetError.partNumberRequestInFlight }
@@ -361,7 +361,7 @@ final class HeadsetSession: NSObject {
         }
     }
 
-    private func completePartNumberRequest(_ result: Result<CompatibleProduct, Error>) {
+    private func completePartNumberRequest(_ result: Result<KnownProduct, Error>) {
         partNumberTimeoutTask?.cancel()
         partNumberTimeoutTask = nil
         guard let continuation = partNumberContinuation else { return }
@@ -616,8 +616,8 @@ extension HeadsetSession: CBPeripheralDelegate {
             appendToLog(direction: .received, bytes: data)
 
             // Identity replies go to their waiting request, not the packet handler.
-            if data.starts(with: CompatibleProduct.responseHeader) {
-                completePartNumberRequest(Result { try CompatibleProduct.parse(data) })
+            if data.starts(with: KnownProduct.responseHeader) {
+                completePartNumberRequest(Result { try KnownProduct.parse(data) })
                 return
             }
             else if data.starts(with: FirmwareVersion.responseHeader) {
