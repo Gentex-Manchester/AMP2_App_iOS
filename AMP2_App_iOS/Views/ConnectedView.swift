@@ -13,6 +13,8 @@ struct ConnectedView: View {
     @Environment(HeadsetSettingsSync.self) private var settings
     @Environment(HeadsetSession.self) private var session
     
+    @State private var showAlert = false
+    
     var body: some View {
         let disabledBg = MediaItem(
             name: "grid_active",
@@ -103,11 +105,26 @@ struct ConnectedView: View {
     /// Inline per the 07/07 mock-ups.
     private var ltcModeSection: some View {
         VStack(alignment: .leading) {
-            Text("LTC Mode")
-                .appTextStyle(.body)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(Color("OnSurfaceVariant"))
-                .padding(.horizontal, 16)
+            HStack(spacing: 8) {
+                Text("LTC Mode")
+                    .appTextStyle(.body)
+                    .foregroundStyle(Color("OnSurfaceVariant"))
+                    .padding(.leading, 16)
+                
+                Button {
+                    showAlert = true
+                } label: {
+                    Image("troubleshoot_24px")
+                        .renderingMode(.template)
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(Color("OnSurfaceVariant"))
+                }
+                .alert("What is LTC Mode?", isPresented: $showAlert) {
+                    Button("Continue", role: .cancel) { }
+                } message: {
+                    Text("LTC Mode determines how you can use LTC to communicate with other LTC-enabled headsets.   - Off: LTC is disabled.  - PTT: LTC is enabled. Press and hold the ● button to speak over LTC. - VAD: LTC is enabled. The headset will automatically detect your voice, filter out noise, and transmit over LTC.")
+                }
+            }
 
             HStack(spacing: 12) {
                 ForEach(LTCMode.allCases, id: \.self) { mode in

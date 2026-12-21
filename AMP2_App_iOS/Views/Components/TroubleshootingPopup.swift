@@ -23,7 +23,7 @@ struct TroubleshootingPopup: View {
                 .multilineTextAlignment(.leading)
         }
         .foregroundStyle(Color("Primary"))
-        .alert(title,isPresented: $isPresented) {
+        .alert(title, isPresented: $isPresented) {
             Button(String(localized: "Continue"), role: .cancel) { }
         } message: {
             Text(text)
