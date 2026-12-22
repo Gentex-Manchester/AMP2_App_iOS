@@ -8,25 +8,24 @@
 import SwiftUI
 
 struct LTCVolumeView: View {
-    @Environment(HeadsetSettingsSync.self) private var settings
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
 
     /// Local while dragging so the poll loop doesn't fight the slider; written on release.
     @State private var draftLevel: Double?
 
     private var level: Double {
-        draftLevel ?? Double(settings.settings.ltcVolume ?? 0)
+        draftLevel ?? Double(headsetStack.settings.values.ltcVolume ?? 0)
     }
 
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state == .connected) {
                 SelectionSlider(
                     level: level,
                     range: 0...10,
                     onSelection: { selection in
                         if let byte = LTCLevel.byte(for: Int(selection)) {
-                            settings.write(.ltcVolume, value: byte)
+                            headsetStack.settings.write(.ltcVolume, value: byte)
                         }
                     },
                     label: { selection in
@@ -63,13 +62,5 @@ struct LTCVolumeView: View {
                     .foregroundStyle(Color("OnBackground"))
             }
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    NavigationStack {
-        LTCVolumeView()
-            .environment(HeadsetSettingsSync(transport: session))
     }
 }

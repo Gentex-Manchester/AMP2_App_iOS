@@ -6,28 +6,27 @@
 import SwiftUI
 
 struct TeamsView: View {
-    @Environment(HeadsetSession.self) private var session
-    @Environment(HeadsetSettingsSync.self) private var headsetSettings
+    @Environment(HeadsetStack.self) private var headsetStack
     
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state == .connected) {
                 VStack(spacing: 16) {
                     SelectionButtonRow(
                         options: Team.allCases,
                         selection: Binding(
                                 get: {
-                                    headsetSettings.settings.team ?? Team.jointOps
+                                    headsetStack.settings.values.team ?? Team.jointOps
                                 },
                                 set: { selection in
-                                    headsetSettings.write(
+                                    headsetStack.settings.write(
                                         LTCSetting.team,
                                         value: selection.rawValue
                                     )
                                 }
                             ),
                         onSelection: { selection in
-                            headsetSettings.write(LTCSetting.team, value: selection.rawValue)
+                            headsetStack.settings.write(LTCSetting.team, value: selection.rawValue)
                         },
                         label: { option in option.displayName },
                         description: String(localized: "Determines who you can talk to with Local Teams Comms (LTC).")
@@ -69,7 +68,7 @@ struct TeamsView: View {
     
     @ViewBuilder
     var regionView: some View {
-        switch headsetSettings.settings.zone {
+        switch headsetStack.settings.values.zone {
         case .americas:
             Text("Region: Americas (North America & South America)")
                 .appTextStyle(.body)
@@ -86,15 +85,5 @@ struct TeamsView: View {
                 .appTextStyle(.body)
                 .foregroundStyle(Color("OnBackground"))
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    let sync = HeadsetSettingsSync(transport: session)
-    NavigationStack {
-        TeamsView()
-            .environment(session)
-            .environment(sync)
     }
 }

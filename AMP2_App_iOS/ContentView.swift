@@ -13,7 +13,7 @@ struct ContentView: View {
     
     @State private var showDisconnectedAlert = false
     
-    @Environment(HeadsetSession.self) private var headsetSession
+    @Environment(HeadsetStack.self) private var headsetStack
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -22,7 +22,7 @@ struct ContentView: View {
                 if (showOnboarding) {
                     OnboardingView(onDismiss: { showOnboarding = false })
                 } else {
-                    if headsetSession.state.isConnected {
+                    if headsetStack.session.state.isConnected {
                         ConnectedView()
                     } else {
                         DisconnectedView()
@@ -31,12 +31,12 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: headsetSession.state) { previous, current in
+        .onChange(of: headsetStack.session.state) { previous, current in
             handleConnectionChange(from: previous, to: current)
         }
         .onChange(of: scenePhase) { _, _ in
             // Restarts discovery when the app returns to the foreground
-            headsetSession.startDiscovery()
+            headsetStack.session.startDiscovery()
         }
         .alert("Headset disconnected", isPresented: $showDisconnectedAlert) {
             Button("OK", role: .cancel) { }
@@ -75,8 +75,6 @@ struct ContentView: View {
 
 #Preview {
     let session = HeadsetSession()
-    let sync = HeadsetSettingsSync(transport: session)
     ContentView()
         .environment(session)
-        .environment(sync)
 }

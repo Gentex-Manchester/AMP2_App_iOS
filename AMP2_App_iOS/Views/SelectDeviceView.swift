@@ -8,7 +8,7 @@ import SwiftUI
 struct SelectDeviceView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.verticalSizeClass) var verticalSizeClass
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
 
@@ -20,13 +20,11 @@ struct SelectDeviceView: View {
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(Color("OnBackground"))
             
-            if (session.discoveredHeadsets.isEmpty == false) {
-                ForEach(session.discoveredHeadsets) { headset in
+            if (headsetStack.session.discoveredHeadsets.isEmpty == false) {
+                ForEach(headsetStack.session.discoveredHeadsets) { headset in
                     DiscoveredHeadsetButton(
                         discoveredHeadset: headset,
-                        action: {
-                            session.connect(headset)
-                        }
+                        action: { headsetStack.session.connect(headset) }
                     )
                 }
             }
@@ -56,12 +54,5 @@ struct SelectDeviceView: View {
         }
         .navigationTitle("Select Device")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-#Preview {
-    NavigationStack {
-        SelectDeviceView()
-            .environment(HeadsetSession())
     }
 }

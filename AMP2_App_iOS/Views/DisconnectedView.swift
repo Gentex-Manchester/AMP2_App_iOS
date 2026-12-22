@@ -8,7 +8,8 @@
 import SwiftUI
 
 struct DisconnectedView: View {
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
+    
     @State private var showTutorial = false
     @State private var showConnectionIssuePopup = false
 
@@ -119,7 +120,7 @@ struct DisconnectedView: View {
     /// Bluetooth itself unusable, as opposed to no headset nearby.
     /// Leads the screen so users don't hunt for a headset problem.
     private var radioFault: HeadsetError? {
-        guard case .failed(let error) = session.state else { return nil }
+        guard case .failed(let error) = headsetStack.session.state else { return nil }
         switch error {
         case .bluetoothPoweredOff, .bluetoothUnauthorized, .bluetoothUnsupported:
             return error
@@ -132,13 +133,4 @@ struct DisconnectedView: View {
         if radioFault != nil { return String(localized: "Bluetooth unavailable") }
         return String(localized: "Connect over Bluetooth")
     }
-}
-
-
-#Preview {
-    let session = HeadsetSession()
-    let sync = HeadsetSettingsSync(transport: session)
-    ContentView()
-        .environment(session)
-        .environment(sync)
 }

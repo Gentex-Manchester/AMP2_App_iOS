@@ -6,27 +6,26 @@
 import SwiftUI
 
 struct LTCKeyView: View {
-    @Environment(HeadsetSession.self) private var session
-    @Environment(HeadsetSettingsSync.self) private var headsetSettings
+    @Environment(HeadsetStack.self) private var headsetStack
     
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state.isConnected) {
                 SelectionButtonRow(
                     options: SecurityKey.allCases,
                     selection: Binding(
                             get: {
-                                headsetSettings.settings.securityKey ?? SecurityKey.MIKE
+                                headsetStack.settings.values.securityKey ?? SecurityKey.MIKE
                             },
                             set: { selection in
-                                headsetSettings.write(
+                                headsetStack.settings.write(
                                     LTCSetting.securityKey,
                                     value: selection.ltcByte
                                 )
                             }
                         ),
                     onSelection: { selection in
-                        headsetSettings.write(LTCSetting.securityKey, value: selection.ltcByte)
+                        headsetStack.settings.write(LTCSetting.securityKey, value: selection.ltcByte)
                     },
                     label: { option in
                         option.rawValue
@@ -73,12 +72,4 @@ struct LTCKeyView: View {
             }
         }
     }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    let sync = HeadsetSettingsSync(transport: session)
-    LTCKeyView()
-        .environment(session)
-        .environment(sync)
 }

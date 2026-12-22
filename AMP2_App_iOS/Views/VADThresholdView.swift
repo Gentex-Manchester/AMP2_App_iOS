@@ -11,29 +11,28 @@
 import SwiftUI
 
 struct VADThresholdView: View {
-    @Environment(HeadsetSettingsSync.self) private var settings
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
 
     /// Local while dragging so the poll loop doesn't fight the slider; written on release.
     @State private var draftLevel: Double?
 
     private var level: Double {
-        draftLevel ?? Double(settings.settings.vadThreshold ?? 0)
+        draftLevel ?? Double(headsetStack.settings.values.vadThreshold ?? 0)
     }
 
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state.isConnected) {
                 SelectionSlider(
                     level: level,
                     range: 0...10,
                     onSelection: { selection in
                         if let byte = LTCLevel.byte(for: Int(selection)) {
-                            settings.write(.vadThreshold, value: byte)
+                            headsetStack.settings.write(.vadThreshold, value: byte)
                         }
                     },
                     label: { selection in
-                        settings.settings.vadThreshold.map(String.init) ?? "—"
+                        headsetStack.settings.values.vadThreshold.map(String.init) ?? "—"
                     },
                     description: String(localized: "Determines the sensitivity of the microphone when VAD mode is enabled."),
                     lowLabel: String(localized: "Low"),
@@ -66,13 +65,5 @@ struct VADThresholdView: View {
                     .foregroundStyle(Color("OnBackground"))
             }
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    NavigationStack {
-        VADThresholdView()
-            .environment(HeadsetSettingsSync(transport: session))
     }
 }

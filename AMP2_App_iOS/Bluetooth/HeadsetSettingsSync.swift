@@ -2,24 +2,20 @@
 //  HeadsetSettingsSync.swift
 //  AMP2_App_iOS
 //
-//  Caches the headset's nine LTC settings and applies user changes.
+//  Caches the headset's LTC settings and applies user changes. Transport and
+//  request sequencing live in HeadsetCommandQueue; this file only decides
+//  *what* to ask and how to reconcile the answers.
 //
 
 import Foundation
 import Observation
 
-// MARK: - Settings Sync
-
+@MainActor
 @Observable
 final class HeadsetSettingsSync {
 
     // MARK: Timings
 
-    /// Keeps the headset's buffer from overrunning.
-    static let interPacketDelay: Duration = .milliseconds(200)
-    /// Replies don't name their setting, so matching needs one request in flight.
-    /// Without a timeout, slow replies were filed under the wrong setting.
-    static let responseTimeout: Duration = .milliseconds(1500)
     static let heartbeatInterval: Duration = .seconds(5)
     /// Ignore polls and pause the heartbeat this long after a write; the headset
     /// reports pre-write values meanwhile and the UI would snap back.
@@ -35,7 +31,7 @@ final class HeadsetSettingsSync {
     private var optimistic: [LTCSetting: [UInt8]] = [:]
 
     /// `confirmed` with unconfirmed changes overlaid. What the UI shows.
-    var settings: HeadsetSettingsState {
+    var values: HeadsetSettingsState {
         guard !optimistic.isEmpty else { return confirmed }
         var merged = confirmed
         for (setting, bytes) in optimistic {
@@ -52,59 +48,37 @@ final class HeadsetSettingsSync {
 
     // MARK: Private State
 
-    private let transport: any HeadsetTransport
+    private let queue: HeadsetCommandQueue
 
-    private var priorityQueue: [HeadsetTask] = []
-    private var routineQueue: [HeadsetTask] = []
-
-    /// Request awaiting a reply. The serial queue keeps this to one at a time.
-    private var pendingTask: HeadsetTask?
-
-    private var responseContinuation: CheckedContinuation<Void, Never>?
-    private var responseTimeoutTask: Task<Void, Never>?
-
-    private var processorTask: Task<Void, Never>?
-    private var heartbeatTask: Task<Void, Never>?
-    private var lullTask: Task<Void, Never>?
+    nonisolated(unsafe) private var heartbeatTask: Task<Void, Never>?
+    nonisolated(unsafe) private var lullTask: Task<Void, Never>?
     private var lastWriteAt: ContinuousClock.Instant?
-
-    /// Wakes the processor when work is queued.
-    private var wakeUp: AsyncStream<Void>.Continuation?
 
     // MARK: Init
 
-    init(transport: any HeadsetTransport) {
-        self.transport = transport
-        transport.onPacketReceived = { [weak self] data in
-            self?.handle(data)
+    init(queue: HeadsetCommandQueue) {
+        self.queue = queue
+        queue.addConnectionObserver { [weak self] state in
+            state.isConnected ? self?.startPolling() : self?.haltAndDrain()
         }
-        transport.onConnectionStateChanged = { [weak self] state in
-            guard let self else { return }
-            if state.isConnected {
-                startPolling()
-            } else {
-                haltAndDrain()
-            }
-        }
-        startProcessor()
     }
 
     deinit {
-        processorTask?.cancel()
         heartbeatTask?.cancel()
         lullTask?.cancel()
     }
 
     // MARK: - Polling
 
-    /// Idempotent.
+    /// Idempotent. The heartbeat task is the poll loop: one full cycle, then a
+    /// pause, so cycles can never pile up on a slow link.
     func startPolling() {
-        guard transport.connectionState.isConnected else { return }
+        guard queue.connectionState.isConnected else { return }
         guard heartbeatTask == nil else { return }
 
         heartbeatTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.enqueuePollSequence()
+                await self?.runPollCycle()
                 try? await Task.sleep(for: Self.heartbeatInterval)
             }
         }
@@ -115,19 +89,27 @@ final class HeadsetSettingsSync {
         heartbeatTask = nil
         lullTask?.cancel()
         lullTask = nil
-        routineQueue.removeAll()
     }
 
     /// One poll cycle, no heartbeat.
     func pollOnce() {
-        enqueuePollSequence()
+        Task { [weak self] in await self?.runPollCycle() }
     }
 
-    private func enqueuePollSequence() {
-        // Previous cycle not drained means the link is slower than the heartbeat.
-        guard routineQueue.isEmpty else { return }
-        routineQueue = LTCSetting.pollSequence.map { .poll($0) }
-        wakeUp?.yield()
+    private func runPollCycle() async {
+        for setting in LTCSetting.pollSequence {
+            guard !Task.isCancelled else { return }
+            await poll(setting)
+        }
+    }
+
+    private func poll(_ setting: LTCSetting) async {
+        // Polls are droppable: timeouts, cancellation and disconnects are all
+        // "try again next heartbeat", so the error is deliberately ignored.
+        guard let value = try? await queue.perform(ReadSettingCommand(setting: setting)) else {
+            return
+        }
+        reconcile(value, for: setting)
     }
 
     // MARK: - Writes
@@ -136,25 +118,58 @@ final class HeadsetSettingsSync {
     func write(_ setting: LTCSetting, value: [UInt8]) {
         optimistic[setting] = value
         lastFailure = nil
-
-        priorityQueue.append(.write(setting, value: value))
-
-        // Queued reads predate the change and would report the old value.
-        routineQueue.removeAll()
+        lastWriteAt = ContinuousClock.now
 
         // Each write restarts the lull, so dragging a slider doesn't fight polling.
+        // Stopping the heartbeat also cancels the current poll cycle, so queued reads
+        // that predate the change aren't sent.
         beginLull()
-        wakeUp?.yield()
+
+        // `submit` enqueues synchronously, so rapid writes keep their order.
+        let handle = queue.submit(WriteSettingCommand(setting: setting, value: value))
+        Task { [weak self] in
+            do {
+                try await handle.value
+                // An ACK is not proof (docs/ble-protocol.md §7); the value stays
+                // provisional until a post-cooldown read agrees. No immediate re-read:
+                // polling while the headset applies a change made it report
+                // "configuration failed".
+            } catch {
+                self?.revertOptimistic(setting, because: Self.reason(for: error))
+            }
+        }
     }
-    
+
     func write(_ setting: LTCSetting, value: UInt8) {
         write(setting, value: [value])
     }
 
-    // MARK: - Resolving Optimistic Values
+    private static func reason(for error: Error) -> WriteFailure.Reason {
+        switch error {
+        case WriteSettingCommand.Failure.rejected:        return .rejected
+        case WriteSettingCommand.Failure.unreadableReply: return .unreadableReply
+        case HeadsetError.responseTimeout:                return .noResponse
+        default:                                          return .couldNotSend
+        }
+    }
 
-    private func confirmOptimistic(_ setting: LTCSetting) {
-        optimistic[setting] = nil
+    // MARK: - Reconciling Reads
+
+    private func reconcile(_ value: [UInt8], for setting: LTCSetting) {
+        // Within the cooldown the headset may still report the pre-write value.
+        if let lastWriteAt, ContinuousClock.now - lastWriteAt < Self.writeCooldown {
+            return
+        }
+
+        confirmed.apply(value, to: setting)
+
+        // Past the cooldown, this read settles any unconfirmed change.
+        guard let expected = optimistic[setting] else { return }
+        if value == expected {
+            optimistic[setting] = nil
+        } else {
+            revertOptimistic(setting, because: .notApplied)
+        }
     }
 
     /// Silent on purpose: the headset can ACK a change and then refuse it (docs/ble-protocol.md §7-8),
@@ -175,11 +190,14 @@ final class HeadsetSettingsSync {
         #endif
     }
 
+    // MARK: - Lull
+
     /// Pauses the heartbeat until writes stop for `writeCooldown`. Always reschedules the
     /// restart; bailing when already stopped once left polling dead after a second write.
     private func beginLull() {
         lullTask?.cancel()
-        stopHeartbeatOnly()
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
 
         lullTask = Task { [weak self] in
             try? await Task.sleep(for: Self.writeCooldown)
@@ -188,152 +206,11 @@ final class HeadsetSettingsSync {
         }
     }
 
-    private func stopHeartbeatOnly() {
-        heartbeatTask?.cancel()
-        heartbeatTask = nil
-    }
-
-    // MARK: - Processor
-
-    private func startProcessor() {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
-        wakeUp = continuation
-
-        processorTask = Task { [weak self] in
-            for await _ in stream {
-                guard let self else { return }
-                while let task = self.dequeue() {
-                    // One request in flight, or unlabelled replies get misattributed.
-                    await self.execute(task)
-                    try? await Task.sleep(for: Self.interPacketDelay)
-                }
-            }
-        }
-    }
-
-    /// Writes first; polls wait until they're sent.
-    private func dequeue() -> HeadsetTask? {
-        if !priorityQueue.isEmpty { return priorityQueue.removeFirst() }
-        if !routineQueue.isEmpty { return routineQueue.removeFirst() }
-        return nil
-    }
-
-    private func execute(_ task: HeadsetTask) async {
-        guard transport.connectionState.isConnected else {
-            haltAndDrain()
-            return
-        }
-
-        let packet: Data
-        switch task {
-        case .poll(let setting):
-            if (setting == LTCSetting.customSecurityKey) {
-                packet = LTCPacket.read(setting, expectedLength: 0x20)
-            } else {
-                packet = LTCPacket.read(setting)
-            }
-        case .write(let setting, let value):
-            packet = LTCPacket.write(setting, payload: value)
-            lastWriteAt = ContinuousClock.now
-        }
-
-        pendingTask = task
-
-        do {
-            try transport.send(packet)
-        } catch {
-            pendingTask = nil
-            if task.isWrite {
-                revertOptimistic(task.setting, because: .couldNotSend)
-            }
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            responseContinuation = continuation
-            responseTimeoutTask = Task { [weak self] in
-                try? await Task.sleep(for: Self.responseTimeout)
-                guard !Task.isCancelled else { return }
-                // Abandon so a late reply isn't credited to the next request.
-                self?.abandonExchange()
-            }
-        }
-    }
-
-    /// Timed out. An unanswered write can't be assumed to have landed, so it rolls back.
-    private func abandonExchange() {
-        if let task = pendingTask, task.isWrite {
-            revertOptimistic(task.setting, because: .noResponse)
-        }
-        finishExchange()
-    }
-
-    private func finishExchange() {
-        responseTimeoutTask?.cancel()
-        responseTimeoutTask = nil
-        pendingTask = nil
-
-        guard let continuation = responseContinuation else { return }
-        responseContinuation = nil
-        continuation.resume()
-    }
-
-    // MARK: - Responses
-
-    private func handle(_ data: Data) {
-        guard let task = pendingTask else { return }
-        // Release the processor on every path.
-        defer { finishExchange() }
-
-        guard let response = try? LTCResponse.parse(data) else {
-            if task.isWrite {
-                revertOptimistic(task.setting, because: .unreadableReply)
-            }
-            return
-        }
-
-        if task.isWrite {
-            do {
-                try response.validateWriteSucceeded()
-                // An ACK is not proof (docs/ble-protocol.md §7); the value stays
-                // provisional until a read agrees.
-            } catch {
-                revertOptimistic(task.setting, because: .rejected)
-            }
-
-            // No immediate re-read: polling while the headset applies a change
-            // (e.g. LTC on re-inits the radio) made it announce "configuration
-            // failed". The lull re-reads later, as Android does.
-            return
-        }
-
-        // Within the cooldown the headset may still report the pre-write value.
-        if let lastWriteAt, ContinuousClock.now - lastWriteAt < Self.writeCooldown {
-            return
-        }
-
-        guard let value = response.value else { return }
-        confirmed.apply(value, to: task.setting)
-
-        // Past the cooldown, this read settles any unconfirmed change.
-        guard let expected = optimistic[task.setting] else { return }
-
-        if value == expected {
-            confirmOptimistic(task.setting)
-        } else {
-            revertOptimistic(task.setting, because: .notApplied)
-        }
-    }
-
     // MARK: - Teardown
 
     /// Called on disconnect. Stale settings on screen are worse than none.
     func haltAndDrain() {
-        finishExchange()
         stopPolling()
-        priorityQueue.removeAll()
-        routineQueue.removeAll()
-        pendingTask = nil
         lastWriteAt = nil
         // No failure message: a dropped link isn't a refusal.
         optimistic.removeAll()

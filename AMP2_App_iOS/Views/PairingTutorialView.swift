@@ -8,7 +8,7 @@ import SwiftUI
 struct PairingTutorialView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.verticalSizeClass) var verticalSizeClass
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
     
     @State private var currentStep = 0
     @State private var showPairingScreen = false
@@ -36,7 +36,7 @@ struct PairingTutorialView: View {
             .padding(.horizontal, 26)
         }
         // Connecting ends the tutorial, as on Android.
-        .onChange(of: session.state) { _, newState in
+        .onChange(of: headsetStack.session.state) { _, newState in
             if newState.isConnected { dismiss() }
         }
         .toolbar {
@@ -70,12 +70,5 @@ struct PairingTutorialView: View {
         } else {
             dismiss()
         }
-    }
-}
-
-#Preview {
-    NavigationStack {
-        PairingTutorialView()
-            .environment(HeadsetSession())
     }
 }

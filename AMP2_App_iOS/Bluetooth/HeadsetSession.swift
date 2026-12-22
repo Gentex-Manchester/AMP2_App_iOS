@@ -85,22 +85,6 @@ final class HeadsetSession: NSObject {
         }
     }
     
-    // MARK: - Device Information
-
-    /// Product details, requested once GATT resolves and determined using part number. `nil` until it answers.
-    private(set) var productDetails: KnownProduct?
-    
-    private var partNumberContinuation: CheckedContinuation<KnownProduct, Error>?
-    
-    private var partNumberTimeoutTask: Task<Void, Never>?
-    
-    /// Firmware version, requested once GATT resolves. `nil` until it answers.
-    private(set) var firmwareDetails: FirmwareVersion?
-    
-    private var firmwareVersionContinuation: CheckedContinuation<FirmwareVersion, Error>?
-    
-    private var firmwareVersionTimeoutTask: Task<Void, Never>?
-    
     // MARK: - Packet Management
 
     /// Bounded, newest-last. Cleared on each new connection.
@@ -309,83 +293,17 @@ final class HeadsetSession: NSObject {
     private func resetConnectionState() {
         cancelConnectTimeout()
 
-        // Don't leave an identity caller suspended.
-        completePartNumberRequest(.failure(HeadsetError.notConnected))
-        completeFirmwareVersionRequest(.failure(HeadsetError.notConnected))
-
         peripheral = nil
         writeCharacteristic = nil
         notifyCharacteristic = nil
-        productDetails = nil
-        firmwareDetails = nil
-
+        
         // Stale candidates would look like "user is choosing" and block rediscovery.
         discoveredHeadsets.removeAll()
     }
 
-    // MARK: - Identity
-
-    /// Matched by header (`00 1d 41 0c`, unused by config responses). One request
-    /// at a time; cached after the first success.
-    @discardableResult
-    func requestPartNumber(timeout: Duration = .seconds(5)) async throws -> KnownProduct {
-        if let productDetails { return productDetails }
-        guard state.isConnected else { throw HeadsetError.notConnected }
-        guard partNumberContinuation == nil else { throw HeadsetError.partNumberRequestInFlight }
-
-        try send(LTCPacket.partNumberQuery)
-
-        // No suspension before storing the continuation, so the reply can't beat it.
-        return try await withCheckedThrowingContinuation { continuation in
-            partNumberContinuation = continuation
-            partNumberTimeoutTask = Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                guard !Task.isCancelled else { return }
-                self?.completePartNumberRequest(.failure(HeadsetError.partNumberTimeout))
-            }
-        }
-    }
-
-    private func completePartNumberRequest(_ result: Result<KnownProduct, Error>) {
-        partNumberTimeoutTask?.cancel()
-        partNumberTimeoutTask = nil
-        guard let continuation = partNumberContinuation else { return }
-        partNumberContinuation = nil
-        if case .success(let identity) = result { self.productDetails = identity }
-        continuation.resume(with: result)
-    }
-    
-    @discardableResult
-    func requestFirmwareVersion(timeout: Duration = .seconds(5)) async throws -> FirmwareVersion {
-        if let firmwareDetails { return firmwareDetails }
-        guard state.isConnected else { throw HeadsetError.notConnected }
-        guard firmwareVersionContinuation == nil else { throw HeadsetError.firmwareVersionRequestInFlight }
-
-        try send(LTCPacket.firmwareVersionQuery)
-
-        // No suspension before storing the continuation, so the reply can't beat it.
-        return try await withCheckedThrowingContinuation { continuation in
-            firmwareVersionContinuation = continuation
-            firmwareVersionTimeoutTask = Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                guard !Task.isCancelled else {return}
-                self?.completeFirmwareVersionRequest(.failure(HeadsetError.firmwareVersionTimeout))
-            }
-        }
-    }
-
-    private func completeFirmwareVersionRequest(_ result: Result<FirmwareVersion, Error>) {
-        firmwareVersionTimeoutTask?.cancel()
-        firmwareVersionTimeoutTask = nil
-        guard let continuation = firmwareVersionContinuation else { return }
-        firmwareVersionContinuation = nil
-        if case .success(let identity) = result { self.firmwareDetails = identity }
-        continuation.resume(with: result)
-    }
-
     // MARK: - Sending
 
-    /// Sends the bare LTC packet. No SPP framing or checksum over BLE.
+    /// Sends the bare GAIA packet. No SPP framing or checksum over BLE.
     func send(_ packet: Data) throws {
         guard state.isConnected, let peripheral, let writeCharacteristic else {
             throw HeadsetError.notConnected
@@ -413,10 +331,6 @@ final class HeadsetSession: NSObject {
     }
 
     // MARK: - Misc
-    
-    func isConnected() -> Bool {
-        return connectionState == HeadsetConnectionState.connected
-    }
     
     func resetSavedHeadset() {
         savedHeadset = nil
@@ -582,10 +496,6 @@ extension HeadsetSession: CBPeripheralDelegate {
 
             // GAIA confirmed; remember it only now.
             rememberedIdentifier = savedHeadset?.id
-
-            // Request part number and firmware version on connection
-            Task { [weak self] in try? await self?.requestPartNumber() }
-            Task { [weak self] in try? await self?.requestFirmwareVersion() }
         }
     }
 
@@ -600,16 +510,7 @@ extension HeadsetSession: CBPeripheralDelegate {
 
             appendToLog(direction: .received, bytes: data)
 
-            // Identity replies go to their waiting request, not the packet handler.
-            if data.starts(with: KnownProduct.responseHeader) {
-                completePartNumberRequest(Result { try KnownProduct.parse(data) })
-                return
-            }
-            else if data.starts(with: FirmwareVersion.responseHeader) {
-                completeFirmwareVersionRequest(Result { try FirmwareVersion.parse(data) })
-                return
-            }
-
+            // No routing here. The command queue decides who the packet belongs to.
             onPacketReceived?(data)
         }
     }

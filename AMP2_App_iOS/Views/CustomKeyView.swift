@@ -8,15 +8,14 @@
 import SwiftUI
 
 struct CustomKeyView: View {
-    @Environment(HeadsetSession.self) private var session
-    @Environment(HeadsetSettingsSync.self) private var headsetSettings
+    @Environment(HeadsetStack.self) private var headsetStack
     
     @State private var password = ""
     
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                if (session.isConnected()) {
+                if (headsetStack.session.state == .connected) {
                     Text("By setting LTC Key to “Custom”, a custom AES-256 key will be used to encrypt LTC. Enter a passphrase below to create this key.")
                         .appTextStyle(.body)
                         .foregroundStyle(Color("OnBackground"))
@@ -50,19 +49,19 @@ struct CustomKeyView: View {
                     
                     PrimaryButton(
                         label: String(localized: "Set"),
-                        enabled: password.isEmpty == false && session.state.isConnected,
+                        enabled: password.isEmpty == false && headsetStack.session.state.isConnected,
                         action: {
                             guard !password.isEmpty else { return }
                             if let encryptedData = encrypt(password) {
                                 let encryptedBytes: [UInt8] = Array(encryptedData)
-                                headsetSettings.write(LTCSetting.customSecurityKey, value: encryptedBytes)
+                                headsetStack.settings.write(LTCSetting.customSecurityKey, value: encryptedBytes)
                             }
                             password = ""
                         }
                     )
                     .padding(.vertical, 12)
                     
-                    let customKeyString = headsetSettings.settings.customSecurityKey?.prefix(4).map { String(format: "%02X ", $0) }.joined() ?? "—"
+                    let customKeyString = headsetStack.settings.values.customSecurityKey?.prefix(4).map { String(format: "%02X ", $0) }.joined() ?? "—"
                     Text("Current custom key: " + customKeyString + "...")
                         .appTextStyle(.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,13 +91,3 @@ struct CustomKeyView: View {
         }
     }
 }
-
-#Preview {
-    let session = HeadsetSession()
-    let settings = HeadsetSettingsSync(transport: session)
-    
-    CustomKeyView()
-        .environment(session)
-        .environment(settings)
-}
-

@@ -11,27 +11,26 @@
 import SwiftUI
 
 struct RegionsView: View {
-    @Environment(HeadsetSettingsSync.self) private var headsetSettings
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
 
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state == .connected) {
                 SelectionButtonRow(
                     options: Region.allCases,
                     selection: Binding(
                             get: {
-                                headsetSettings.settings.zone ?? Region.americas
+                                headsetStack.settings.values.zone ?? Region.americas
                             },
                             set: { selection in
-                                headsetSettings.write(
+                                headsetStack.settings.write(
                                     LTCSetting.zone,
                                     value: selection.ltcByte
                                 )
                             }
                         ),
                     onSelection: { selection in
-                        headsetSettings.write(LTCSetting.zone, value: selection.ltcByte)
+                        headsetStack.settings.write(LTCSetting.zone, value: selection.ltcByte)
                     },
                     label: { option in option.displayName },
                     description: String(localized: "Determines the radio frequency band used for LTC Teams. Users in different zones cannot communicate.")
@@ -63,14 +62,5 @@ struct RegionsView: View {
                     .foregroundStyle(Color("OnBackground"))
             }
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    NavigationStack {
-        RegionsView()
-            .environment(session)
-            .environment(HeadsetSettingsSync(transport: session))
     }
 }

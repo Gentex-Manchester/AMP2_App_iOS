@@ -10,8 +10,7 @@
 import SwiftUI
 
 struct ConnectedView: View {
-    @Environment(HeadsetSettingsSync.self) private var settings
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
     
     @State private var showAlert = false
     
@@ -74,8 +73,8 @@ struct ConnectedView: View {
     // TODO: Adjust content based on current headset PN
     private var headerSection: some View {
         VStack(spacing: 12) {
-            let imageAsset = session.productDetails?.imageAsset ?? "headset_tan"
-            let displayName = session.productDetails?.displayName ?? String(localized: "No name detected")
+            let imageAsset = headsetStack.identity.product?.imageAsset ?? "headset_tan"
+            let displayName = headsetStack.identity.product?.displayName ?? String(localized: "No name detected")
             
             Image(imageAsset)
                 .resizable()
@@ -92,7 +91,7 @@ struct ConnectedView: View {
                     .appTextStyle(.header1)
                     .foregroundStyle(Color("OnBackground"))
                 
-                Text(session.productDetails?.partNumber ?? String(localized: "No serial number detected"))
+                Text(headsetStack.identity.product?.partNumber ?? String(localized: "No serial number detected"))
                     .appTextStyle(.subbody)
                     .foregroundStyle(Color("OnBackground"))
                     .opacity(0.5)
@@ -130,10 +129,8 @@ struct ConnectedView: View {
                 ForEach(LTCMode.allCases, id: \.self) { mode in
                     SelectionButton(
                         label: mode.displayName,
-                        selected: settings.settings.ltcMode == mode,
-                        action: {
-                            settings.write(.ltcMode, value: mode.rawValue)
-                        }
+                        selected: headsetStack.settings.values.ltcMode == mode,
+                        action: { headsetStack.settings.write(.ltcMode, value: mode.rawValue) }
                     )
                 }
             }
@@ -149,7 +146,7 @@ struct ConnectedView: View {
 
     private var settingsLinks: some View {
         VStack(spacing: 16) {
-            if settings.settings.ltcMode == .vad {
+            if headsetStack.settings.values.ltcMode == .vad {
                 SettingRow(title: LTCSetting.vadThreshold.displayName) {
                     VADThresholdView()
                 }
@@ -169,20 +166,11 @@ struct ConnectedView: View {
             }
 
             // Hidden on region-locked headsets, which reject zone changes.
-            if session.productDetails?.regionLock == nil {
+            if headsetStack.identity.product?.regionLock == nil {
                 SettingRow(title: String(localized: "LTC Zone")) {
                     RegionsView()
                 }
             }
         }
     }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    let settings = HeadsetSettingsSync(transport: session)
-    
-    ConnectedView()
-        .environment(session)
-        .environment(settings)
 }

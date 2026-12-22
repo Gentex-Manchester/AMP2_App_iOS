@@ -11,8 +11,7 @@
 import SwiftUI
 
 struct TxPowerView: View {
-    @Environment(HeadsetSettingsSync.self) private var settings
-    @Environment(HeadsetSession.self) private var session
+    @Environment(HeadsetStack.self) private var headsetStack
 
     /// Local while dragging so the poll loop doesn't fight the slider; written on release.
     @State private var draftIndex: Double?
@@ -20,20 +19,20 @@ struct TxPowerView: View {
     /// Slider runs over the level index, not dBm, since the steps are uneven
     /// (+6 to +10 at the top). Raw bytes 0x00–0x09 are in order, so byte == index.
     private var index: Double {
-        draftIndex ?? Double(settings.settings.txPower?.rawValue ?? 0)
+        draftIndex ?? Double(headsetStack.settings.values.txPower?.rawValue ?? 0)
     }
 
     var body: some View {
         ScrollView {
-            if (session.isConnected()) {
+            if (headsetStack.session.state.isConnected) {
                 SelectionSlider(
                     level: index,
                     range: 0...Double(TxPower.allCases.count - 1),
                     onSelection: { selection in
-                        settings.write(.txPower, value: TxPower.allCases[Int(selection)].rawValue)
+                        headsetStack.settings.write(.txPower, value: TxPower.allCases[Int(selection)].rawValue)
                     },
                     label: { selection in
-                        settings.settings.txPower?.displayName ?? "—"
+                        headsetStack.settings.values.txPower?.displayName ?? "—"
                     },
                     description: String(localized: "Determines how much power the headset gives to LTC, which impacts transmission range."),
                     lowLabel: TxPower.minus18.displayName,
@@ -66,13 +65,5 @@ struct TxPowerView: View {
                     .foregroundStyle(Color("OnBackground"))
             }
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    NavigationStack {
-        TxPowerView()
-            .environment(HeadsetSettingsSync(transport: session))
     }
 }

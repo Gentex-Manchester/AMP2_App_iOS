@@ -48,36 +48,30 @@ struct AMP2_App_iOSApp: App {
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
     @AppStorage("orientationMode") private var orientationMode: OrientationMode = .portrait
 
-    /// The app's only observable objects; see requirements/ble-parity-plan.md
-    /// decision 0.4.
-    @State private var headsetSession: HeadsetSession
-    @State private var headsetSettings: HeadsetSettingsSync
+    @State private var headsetStack: HeadsetStack
 
     init() {
-        let session = HeadsetSession()
-        _headsetSession = State(initialValue: session)
-        _headsetSettings = State(initialValue: HeadsetSettingsSync(transport: session))
+        headsetStack = HeadsetStack()
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environment(headsetSession)
-                .environment(headsetSettings)
+                .environment(headsetStack)
                 .preferredColorScheme(colorScheme)
                 .onAppear {
                     applyOrientation()
-                    headsetSession.startDiscovery()
+                    headsetStack.session.startDiscovery()
                 }
                 // Pairing happens in Settings, so returning to the app is when a
                 // newly paired headset first becomes visible.
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active,
-                          headsetSession.state != .connected,
-                          headsetSession.state != .connecting,
-                          !headsetSession.isDiscovering
+                          headsetStack.session.state != .connected,
+                          headsetStack.session.state != .connecting,
+                          !headsetStack.session.isDiscovering
                     else { return }
-                    headsetSession.startDiscovery()
+                    headsetStack.session.startDiscovery()
                 }
                 .onChange(of: orientationMode) { _, _ in
                     applyOrientation()

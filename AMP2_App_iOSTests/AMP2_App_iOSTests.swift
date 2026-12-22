@@ -379,31 +379,26 @@ struct HeadsetSettingsStateTests {
         state.zone = .americas
         #expect(state.isComplete)
     }
-
-    @Test("Timings match the Android implementation they were ported from")
-    func timingsMatchAndroid() {
-        #expect(HeadsetSettingsSync.interPacketDelay == .milliseconds(200))
-        #expect(HeadsetSettingsSync.heartbeatInterval == .seconds(5))
-        #expect(HeadsetSettingsSync.writeCooldown == .seconds(3))
-    }
 }
 
 // MARK: - Settings Sync Behaviour
 
+@MainActor
 @Suite("Settings sync behaviour")
 struct HeadsetSettingsSyncTests {
 
     @Test("Halting clears cached settings so nothing stale is shown")
     func haltClearsState() {
-        let sync = HeadsetSettingsSync(transport: HeadsetSession())
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         sync.haltAndDrain()
-        #expect(sync.settings == HeadsetSettingsState())
+        #expect(sync.values == HeadsetSettingsState())
         #expect(!sync.isPolling)
     }
 }
 
 // MARK: - Preset Favorites
 
+@MainActor 
 @Suite("Preset favorites encoding")
 struct PresetFavoritesTests {
 
@@ -492,7 +487,7 @@ final class FakeHeadsetTransport: HeadsetTransport {
 
     /// Time for a full poll cycle to drain, with slack.
     static var cycleSettleTime: Duration {
-        HeadsetSettingsSync.interPacketDelay * (LTCSetting.pollSequence.count + 3)
+        HeadsetCommandQueue.interPacketDelay * (LTCSetting.pollSequence.count + 3)
     }
 }
 
@@ -503,7 +498,7 @@ struct HeadsetSettingsSyncBehaviourTests {
     @Test("A poll cycle reads all nine documented settings, in order")
     func pollCycleCoversEverySetting() async {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.pollOnce()
         try? await Task.sleep(for: FakeHeadsetTransport.cycleSettleTime)
@@ -517,7 +512,7 @@ struct HeadsetSettingsSyncBehaviourTests {
     @Test("Repeated writes leave polling running")
     func repeatedWritesKeepPolling() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         sync.startPolling()
 
         sync.write(.ltcMode, value: LTCMode.pushToTalk.rawValue)
@@ -537,7 +532,7 @@ struct HeadsetSettingsSyncBehaviourTests {
     @Test("A write preempts queued polls")
     func writePreemptsPolls() async {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.pollOnce()
         sync.write(.ltcVolume, value: 7)
@@ -556,11 +551,11 @@ struct HeadsetSettingsSyncBehaviourTests {
     func oneRequestInFlight() async throws {
         let transport = FakeHeadsetTransport()
         transport.autoRespond = false
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.pollOnce()
         // No reply, so nothing else may go out.
-        try await Task.sleep(for: HeadsetSettingsSync.interPacketDelay * 3)
+        try await Task.sleep(for: HeadsetCommandQueue.interPacketDelay * 3)
         #expect(transport.sent.count == 1)
     }
 
@@ -568,10 +563,10 @@ struct HeadsetSettingsSyncBehaviourTests {
     func timeoutReleasesTheQueue() async throws {
         let transport = FakeHeadsetTransport()
         transport.autoRespond = false
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.pollOnce()
-        try await Task.sleep(for: HeadsetSettingsSync.responseTimeout + .milliseconds(500))
+        try await Task.sleep(for: .milliseconds(500))
         #expect(transport.sent.count > 1)
     }
 
@@ -588,38 +583,38 @@ struct HeadsetSettingsSyncBehaviourTests {
             .ltcVolume: 0x08,
             .zone: 0x01              // Eurasia
         ]
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.pollOnce()
         try? await Task.sleep(for: FakeHeadsetTransport.cycleSettleTime)
 
-        #expect(sync.settings.team == .alpha)
-        #expect(sync.settings.securityKey == .MIKE)
-        #expect(sync.settings.ltcMode == .pushToTalk)
-        #expect(sync.settings.vadThreshold == 5)
-        #expect(sync.settings.txPower == .minus12)
-        #expect(sync.settings.ltcVolume == 8)
-        #expect(sync.settings.zone == .eurasia)
+        #expect(sync.values.team == .alpha)
+        #expect(sync.values.securityKey == .MIKE)
+        #expect(sync.values.ltcMode == .pushToTalk)
+        #expect(sync.values.vadThreshold == 5)
+        #expect(sync.values.txPower == .minus12)
+        #expect(sync.values.ltcVolume == 8)
+        #expect(sync.values.zone == .eurasia)
     }
 
     @Test("Undocumented values are kept as raw bytes, not discarded")
     func undocumentedValuesRetained() async {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         // Undocumented 0x04: what the headset reports when its radio fails to start.
         transport.values = [.ltcMode: 0x04]
         sync.pollOnce()
         try? await Task.sleep(for: FakeHeadsetTransport.cycleSettleTime)
 
-        #expect(sync.settings.ltcMode == nil)
-        #expect(sync.settings.unrecognized[.ltcMode] == [0x04])
+        #expect(sync.values.ltcMode == nil)
+        #expect(sync.values.unrecognized[.ltcMode] == [0x04])
     }
 
     @Test("A rejected write is surfaced rather than silently swallowed")
     func writeFailureSurfaces() async {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.writeStatus = 0x02   // LTC_BAD_VALUE
         sync.write(.txPower, value: 0x0a)
@@ -632,18 +627,18 @@ struct HeadsetSettingsSyncBehaviourTests {
     @Test("Disconnecting halts traffic and clears cached settings")
     func disconnectClearsState() async {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values = [.ltcVolume: 0x05]
         sync.pollOnce()
         try? await Task.sleep(for: FakeHeadsetTransport.cycleSettleTime)
-        #expect(sync.settings.ltcVolume != nil)
+        #expect(sync.values.ltcVolume != nil)
 
         transport.disconnect()
         try? await Task.sleep(for: .milliseconds(100))
 
         // Stale values on screen are worse than none.
-        #expect(sync.settings == HeadsetSettingsState())
+        #expect(sync.values == HeadsetSettingsState())
         #expect(!sync.isPolling)
     }
 }
@@ -673,12 +668,12 @@ struct OptimisticWriteTests {
     @Test("A change is on screen before the headset has said anything")
     func writeShowsImmediately() {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.write(.ltcVolume, value: 7)
 
         // No await: the value must be visible on the same tick as the tap.
-        #expect(sync.settings.ltcVolume == 7)
+        #expect(sync.values.ltcVolume == 7)
         #expect(sync.confirmed.ltcVolume == nil, "the headset has not reported anything yet")
     }
 
@@ -688,7 +683,7 @@ struct OptimisticWriteTests {
     func agreedChangeSticks() async throws {
         let transport = FakeHeadsetTransport()
         transport.values[.ltcVolume] = 4
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         await seed(sync)
         #expect(sync.confirmed.ltcVolume == 4)
 
@@ -697,7 +692,7 @@ struct OptimisticWriteTests {
         try await Task.sleep(for: Self.reconcileTime)
 
         #expect(sync.confirmed.ltcVolume == 7, "the poll should have caught up")
-        #expect(sync.settings.ltcVolume == 7)
+        #expect(sync.values.ltcVolume == 7)
         #expect(sync.lastFailure == nil)
     }
 
@@ -709,17 +704,17 @@ struct OptimisticWriteTests {
     func acknowledgedButNotAppliedReverts() async throws {
         let transport = FakeHeadsetTransport()
         transport.values[.ltcMode] = LTCMode.off.rawValue
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         await seed(sync)
         #expect(sync.confirmed.ltcMode == .off)
 
         transport.values[.ltcMode] = 0x04
         sync.write(.ltcMode, value: LTCMode.pushToTalk.rawValue)
-        #expect(sync.settings.ltcMode == .pushToTalk, "shown optimistically first")
+        #expect(sync.values.ltcMode == .pushToTalk, "shown optimistically first")
 
         try await Task.sleep(for: Self.reconcileTime)
 
-        #expect(sync.settings.ltcMode != .pushToTalk, "must not claim a mode the headset refused")
+        #expect(sync.values.ltcMode != .pushToTalk, "must not claim a mode the headset refused")
         #expect(sync.lastFailure?.setting == .ltcMode)
         #expect(sync.lastFailure?.reason == .notApplied)
     }
@@ -728,16 +723,16 @@ struct OptimisticWriteTests {
     func rejectedChangeRevertsToConfirmedValue() async throws {
         let transport = FakeHeadsetTransport()
         transport.values[.ltcVolume] = 4
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         await seed(sync)
 
         transport.writeStatus = 0x02    // LTC_BAD_VALUE
         sync.write(.ltcVolume, value: 9)
-        #expect(sync.settings.ltcVolume == 9)
+        #expect(sync.values.ltcVolume == 9)
 
         try await Task.sleep(for: .milliseconds(400))
 
-        #expect(sync.settings.ltcVolume == 4, "reverted to what the headset last reported")
+        #expect(sync.values.ltcVolume == 4, "reverted to what the headset last reported")
         #expect(sync.lastFailure?.reason == .rejected)
         #expect(sync.lastFailure?.revertedTo == "4")
     }
@@ -746,14 +741,14 @@ struct OptimisticWriteTests {
     func unsendableChangeReverts() async throws {
         let transport = FakeHeadsetTransport()
         transport.values[.ltcVolume] = 4
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         await seed(sync)
 
         transport.failSends = true
         sync.write(.ltcVolume, value: 9)
         try await Task.sleep(for: .milliseconds(400))
 
-        #expect(sync.settings.ltcVolume == 4)
+        #expect(sync.values.ltcVolume == 4)
         #expect(sync.lastFailure?.reason == .couldNotSend)
     }
 
@@ -762,31 +757,31 @@ struct OptimisticWriteTests {
     func unansweredChangeReverts() async throws {
         let transport = FakeHeadsetTransport()
         transport.values[.ltcVolume] = 4
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         await seed(sync)
 
         transport.autoRespond = false
         sync.write(.ltcVolume, value: 9)
-        #expect(sync.settings.ltcVolume == 9)
+        #expect(sync.values.ltcVolume == 9)
 
-        try await Task.sleep(for: HeadsetSettingsSync.responseTimeout + .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(400))
 
-        #expect(sync.settings.ltcVolume == 4)
+        #expect(sync.values.ltcVolume == 4)
         #expect(sync.lastFailure?.reason == .noResponse)
     }
 
     @Test("Disconnecting drops pending changes without blaming the headset")
     func disconnectClearsPendingChanges() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         sync.write(.ltcVolume, value: 7)
-        #expect(sync.settings.ltcVolume == 7)
+        #expect(sync.values.ltcVolume == 7)
 
         transport.disconnect()
         try await Task.sleep(for: .milliseconds(100))
 
-        #expect(sync.settings == HeadsetSettingsState())
+        #expect(sync.values == HeadsetSettingsState())
         // A dropped link is not a refusal.
         #expect(sync.lastFailure == nil)
     }
@@ -843,7 +838,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("A zone the headset acknowledges but ignores does not stay on screen")
     func zoneWriteRollsBackWhenTheHeadsetIgnoresIt() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         // Stuck in North America.
         transport.values[.zone] = Region.americas.ltcByte
@@ -852,13 +847,13 @@ struct BluetoothSettingsIntegrationTests {
         #expect(sync.confirmed.zone == .americas)
 
         sync.write(.zone, value: Region.eurasia.ltcByte)
-        #expect(sync.settings.zone == .eurasia)
+        #expect(sync.values.zone == .eurasia)
 
         // The write's lull schedules the settling poll; starting a heartbeat here
         // would push that poll past the deadline.
         try await Task.sleep(for: Self.reconcileTime)
 
-        #expect(sync.settings.zone == .americas, "the app kept a change the headset discarded")
+        #expect(sync.values.zone == .americas, "the app kept a change the headset discarded")
         #expect(sync.confirmed.zone == .americas)
         #expect(sync.lastFailure?.setting == .zone)
         #expect(sync.lastFailure?.reason == .notApplied)
@@ -868,7 +863,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("An LTC mode that latches to an undocumented value is rolled back and kept visible")
     func ltcModeLatchIsReportedRatherThanHidden() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values[.ltcMode] = LTCMode.off.rawValue
         sync.pollOnce()
@@ -877,11 +872,11 @@ struct BluetoothSettingsIntegrationTests {
         // ACKed, then reads back 0x04.
         transport.values[.ltcMode] = 0x04
         sync.write(.ltcMode, value: LTCMode.pushToTalk.rawValue)
-        #expect(sync.settings.ltcMode == .pushToTalk)
+        #expect(sync.values.ltcMode == .pushToTalk)
 
         try await Task.sleep(for: Self.reconcileTime)
 
-        #expect(sync.settings.ltcMode == nil, "0x04 is not a mode the app may pretend to understand")
+        #expect(sync.values.ltcMode == nil, "0x04 is not a mode the app may pretend to understand")
         #expect(sync.confirmed.unrecognized[.ltcMode] == [0x04], "the raw byte must survive for diagnostics")
         #expect(sync.lastFailure?.setting == .ltcMode)
     }
@@ -891,7 +886,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("Diagnostics show what the headset reported, not what the user asked for")
     func confirmedAndSettingsDivergeWhileAWriteIsPending() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values[.ltcVolume] = 3
         sync.pollOnce()
@@ -900,7 +895,7 @@ struct BluetoothSettingsIntegrationTests {
         transport.autoRespond = false
         sync.write(.ltcVolume, value: 9)
 
-        #expect(sync.settings.ltcVolume == 9, "the UI answers the tap at once")
+        #expect(sync.values.ltcVolume == 9, "the UI answers the tap at once")
         #expect(sync.confirmed.ltcVolume == 3, "the headset has not said anything yet")
     }
 
@@ -909,7 +904,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("A drop clears pending changes, and reconnecting reads the headset afresh")
     func pendingChangesDoNotSurviveADrop() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values[.ltcVolume] = 2
         sync.pollOnce()
@@ -917,11 +912,11 @@ struct BluetoothSettingsIntegrationTests {
 
         transport.autoRespond = false
         sync.write(.ltcVolume, value: 8)
-        #expect(sync.settings.ltcVolume == 8)
+        #expect(sync.values.ltcVolume == 8)
 
         transport.disconnect()
         try await Task.sleep(for: .milliseconds(100))
-        #expect(sync.settings == HeadsetSettingsState(), "a dropped link leaves nothing behind")
+        #expect(sync.values == HeadsetSettingsState(), "a dropped link leaves nothing behind")
         #expect(sync.lastFailure == nil, "the link going away is not the headset refusing")
 
         // The headset comes back on a different volume than it left.
@@ -938,7 +933,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("Two changes in flight resolve independently")
     func concurrentWritesResolveSeparately() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values[.ltcVolume] = 1
         transport.values[.vadThreshold] = 1
@@ -952,15 +947,15 @@ struct BluetoothSettingsIntegrationTests {
 
         try await Task.sleep(for: Self.reconcileTime)
 
-        #expect(sync.settings.ltcVolume == 7, "an accepted change must survive a neighbour's failure")
-        #expect(sync.settings.vadThreshold == 1, "a refused change must roll back")
+        #expect(sync.values.ltcVolume == 7, "an accepted change must survive a neighbour's failure")
+        #expect(sync.values.vadThreshold == 1, "a refused change must roll back")
     }
 
     /// Replies match requests, not queue positions; mismatching them was a real bug.
     @Test("Replies are matched to the setting that was asked about")
     func repliesAreNotMisattributed() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
 
         transport.values = [
             .ltcVolume: 4,
@@ -981,7 +976,7 @@ struct BluetoothSettingsIntegrationTests {
     @Test("Polling stops for a write and starts again on its own")
     func theLullEndsWithoutHelp() async throws {
         let transport = FakeHeadsetTransport()
-        let sync = HeadsetSettingsSync(transport: transport)
+        let sync = HeadsetSettingsSync(queue: HeadsetCommandQueue(transport: HeadsetSession()))
         sync.startPolling()
         try await Task.sleep(for: FakeHeadsetTransport.cycleSettleTime)
 

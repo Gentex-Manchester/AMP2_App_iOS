@@ -9,9 +9,7 @@ import CoreBluetooth
 import SwiftUI
 
 struct PacketConsoleView: View {
-    // The shared session; a second CBCentralManager would open a separate link.
-    @Environment(HeadsetSession.self) private var session
-    @Environment(HeadsetSettingsSync.self) private var sync
+    @Environment(HeadsetStack.self) private var headsetStack
 
     @State private var lastError: String?
     @State private var selectedSetting: LTCSetting = .team
@@ -22,7 +20,7 @@ struct PacketConsoleView: View {
             VStack(alignment: .leading, spacing: 20) {
                 statusSection
                 discoverySection
-                if session.state.isConnected {
+                if headsetStack.session.state.isConnected {
                     identitySection
                     settingsSection
                     writeTestSection
@@ -48,15 +46,15 @@ struct PacketConsoleView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             row("State", statusText)
-            if let headset = session.savedHeadset {
+            if let headset = headsetStack.session.savedHeadset {
                 row("Headset", headset.name)
                 row("Found via", headset.source == .systemConnected ? "system connection" : "scan")
             }
-            if let partNumber = session.productDetails {
+            if let partNumber = headsetStack.identity.product {
                 row("Part number", partNumber.partNumber)
                 row("Region lock", regionLockText(partNumber.regionLock))
             }
-            if let firmwareVersion = session.firmwareDetails {
+            if let firmwareVersion = headsetStack.identity.firmware {
                 row("Firmware version", firmwareVersion.versionNumber)
             }
             if let lastError {
@@ -67,7 +65,7 @@ struct PacketConsoleView: View {
 
             // The usual failure is no Bluetooth Classic connection; only the
             // recovery text says so.
-            if case .failed(let error) = session.state,
+            if case .failed(let error) = headsetStack.session.state,
                let suggestion = error.recoverySuggestion {
                 Text(suggestion)
                     .font(.system(size: 13, design: .monospaced))
@@ -79,8 +77,8 @@ struct PacketConsoleView: View {
     }
 
     private var statusText: String {
-        switch session.state {
-        case .disconnected: return session.isDiscovering ? "scanning…" : "disconnected"
+        switch headsetStack.session.state {
+        case .disconnected: return headsetStack.session.isDiscovering ? "scanning…" : "disconnected"
         case .connecting: return "connecting…"
         case .connected: return "connected"
         case .failed(let error): return "failed — \(error.localizedDescription)"
@@ -102,28 +100,28 @@ struct PacketConsoleView: View {
             HStack(spacing: 10) {
                 consoleButton("Discover") {
                     lastError = nil
-                    session.startDiscovery()
+                    headsetStack.session.startDiscovery()
                 }
-                consoleButton("Disconnect") { session.disconnect() }
+                consoleButton("Disconnect") { headsetStack.session.disconnect() }
             }
 
             // Every BLE device in range. Seen here but not under Discover means
             // the headsets-only filter excludes it.
             consoleButton("Scan everything (unfiltered)") {
                 lastError = nil
-                session.startDiscovery(mode: .unfiltered)
+                headsetStack.session.startDiscovery(mode: .unfiltered)
             }
             
             consoleButton("Clear saved headset") {
-                session.resetSavedHeadset()
+                headsetStack.session.resetSavedHeadset()
             }
 
-            ForEach(session.discoveredHeadsets) { headset in
+            ForEach(headsetStack.session.discoveredHeadsets) { headset in
                 DiscoveredHeadsetButton(
                     discoveredHeadset: headset,
                     action: {
                         lastError = nil
-                        session.connect(headset)
+                        headsetStack.session.connect(headset)
                     },
                     debug: true
                 )
@@ -135,26 +133,8 @@ struct PacketConsoleView: View {
 
     private var identitySection: some View {
         VStack {
-            consoleButton("Query part number") {
-                Task {
-                    do {
-                        _ = try await session.requestPartNumber()
-                        lastError = nil
-                    } catch {
-                        lastError = error.localizedDescription
-                    }
-                }
-            }
-            
-            consoleButton("Query firmware version") {
-                Task {
-                    do {
-                        _ = try await session.requestFirmwareVersion()
-                        lastError = nil
-                    } catch {
-                        lastError = error.localizedDescription
-                    }
-                }
+            consoleButton("Query identity") {
+                headsetStack.identity.refresh()
             }
         }
     }
@@ -167,13 +147,13 @@ struct PacketConsoleView: View {
                 Text("Live settings")
                     .font(.ibmPlexSans(size: 18, weight: .bold))
                 Spacer()
-                Text(sync.isPolling ? "polling" : "idle")
+                Text(headsetStack.settings.isPolling ? "polling" : "idle")
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundColor(sync.isPolling ? .green : .secondary)
+                    .foregroundColor(headsetStack.settings.isPolling ? .green : .secondary)
             }
 
             // `confirmed`, not `settings`: show only what the headset reported.
-            let settings = sync.confirmed
+            let settings = headsetStack.settings.confirmed
             row("Team", value(settings.team?.displayName, .team))
             row("Security key", value(settings.securityKey?.rawValue, .securityKey))
             row("LTC mode", value(settings.ltcMode?.displayName, .ltcMode))
@@ -184,7 +164,7 @@ struct PacketConsoleView: View {
 
             row("Active team", activeTeamText)
 
-            if let failure = sync.lastFailure {
+            if let failure = headsetStack.settings.lastFailure {
                 Text("\(failure.setting.displayName): \(String(describing: failure.reason))")
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor(Color("Primary"))
@@ -192,10 +172,10 @@ struct PacketConsoleView: View {
             }
 
             HStack(spacing: 10) {
-                consoleButton(sync.isPolling ? "Stop polling" : "Start polling") {
-                    sync.isPolling ? sync.stopPolling() : sync.startPolling()
+                consoleButton(headsetStack.settings.isPolling ? "Stop polling" : "Start polling") {
+                    headsetStack.settings.isPolling ? headsetStack.settings.stopPolling() : headsetStack.settings.startPolling()
                 }
-                consoleButton("Poll once") { sync.pollOnce() }
+                consoleButton("Poll once") { headsetStack.settings.pollOnce() }
             }
             .padding(.top, 6)
         }
@@ -204,14 +184,14 @@ struct PacketConsoleView: View {
     /// Distinguishes "not read yet" from an undocumented byte, which the headset does send.
     private func value(_ known: String?, _ setting: LTCSetting) -> String {
         if let known { return known }
-        if let raw = sync.confirmed.unrecognized[setting] {
+        if let raw = headsetStack.settings.confirmed.unrecognized[setting] {
             return String(format: "undocumented (0x%02X)", raw)
         }
         return "—"
     }
 
     private var activeTeamText: String {
-        sync.confirmed.team?.displayName ?? "—"
+        headsetStack.settings.confirmed.team?.displayName ?? "—"
     }
 
     // MARK: - Isolated Writes
@@ -223,11 +203,11 @@ struct PacketConsoleView: View {
             Text("Isolated write test")
                 .font(.ibmPlexSans(size: 18, weight: .bold))
 
-            Text(sync.isPolling
+            Text(headsetStack.settings.isPolling
                  ? "Stop polling first, then write."
                  : "Polling stopped — writes go out alone.")
                 .font(.system(size: 12, design: .monospaced))
-                .foregroundColor(sync.isPolling ? .red : .green)
+                .foregroundColor(headsetStack.settings.isPolling ? .red : .green)
 
             HStack(spacing: 10) {
                 ForEach(LTCMode.allCases, id: \.self) { mode in
@@ -305,7 +285,7 @@ struct PacketConsoleView: View {
     /// Sends outside the write queue.
     private func writeRaw(_ packet: Data) {
         do {
-            try session.send(packet)
+            try headsetStack.session.send(packet)
             lastError = nil
         } catch {
             lastError = error.localizedDescription
@@ -325,7 +305,7 @@ struct PacketConsoleView: View {
 
             consoleButton("Read selected setting") {
                 do {
-                    try session.send(LTCPacket.read(selectedSetting))
+                    try headsetStack.session.send(LTCPacket.read(selectedSetting))
                     lastError = nil
                 } catch {
                     lastError = error.localizedDescription
@@ -338,17 +318,17 @@ struct PacketConsoleView: View {
 
     private var logSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Packets (\(session.packetLog.count))")
+            Text("Packets (\(headsetStack.session.packetLog.count))")
                 .font(.ibmPlexSans(size: 18, weight: .bold))
 
-            if session.packetLog.isEmpty {
+            if headsetStack.session.packetLog.isEmpty {
                 Text("No traffic yet.")
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor(.secondary)
             }
 
             // Newest first.
-            ForEach(session.packetLog.reversed()) { entry in
+            ForEach(headsetStack.session.packetLog.reversed()) { entry in
                 HStack(alignment: .top, spacing: 8) {
                     Text(entry.direction.rawValue)
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -385,14 +365,5 @@ struct PacketConsoleView: View {
                 .background(Color("Primary"))
                 .cornerRadius(16)
         }
-    }
-}
-
-#Preview {
-    let session = HeadsetSession()
-    NavigationStack {
-        PacketConsoleView()
-            .environment(session)
-            .environment(HeadsetSettingsSync(transport: session))
     }
 }

@@ -18,10 +18,7 @@ enum HeadsetError: LocalizedError, Equatable {
     case characteristicsNotFound
     case notConnected
     case writeFailed(detail: String)
-    case partNumberTimeout
-    case partNumberRequestInFlight
-    case firmwareVersionTimeout
-    case firmwareVersionRequestInFlight
+    case responseTimeout
 
     var errorDescription: String? {
         switch self {
@@ -45,14 +42,8 @@ enum HeadsetError: LocalizedError, Equatable {
             return String(localized: "No headset is connected.")
         case .writeFailed(let detail):
             return String(localized: "Could not send the command to the headset: \(detail)")
-        case .partNumberTimeout:
-            return String(localized: "The headset did not report its model.")
-        case .partNumberRequestInFlight:
-            return String(localized: "The headset's model is already being requested.")
-        case .firmwareVersionTimeout:
-            return String(localized: "The headset did not report its firmware version.")
-        case .firmwareVersionRequestInFlight:
-            return String(localized: "The headset's firmware version is already being requested.")
+        case .responseTimeout:
+            return String(localized: "The response timed out.")
         }
     }
 
@@ -76,8 +67,7 @@ enum HeadsetError: LocalizedError, Equatable {
             return String(localized: "Connect a headset before changing its settings.")
         case .writeFailed:
             return String(localized: "Check that the headset is still connected, then try again.")
-        case .partNumberTimeout, .partNumberRequestInFlight,
-                .firmwareVersionTimeout, .firmwareVersionRequestInFlight:
+        case .responseTimeout:
             return String(localized: "Disconnect and reconnect the headset, then try again.")
         }
     }
