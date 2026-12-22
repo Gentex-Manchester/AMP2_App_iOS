@@ -15,6 +15,7 @@ final class HeadsetIdentityStore {
     /// `nil` until the headset answers.
     private(set) var product: KnownProduct?
     private(set) var firmware: FirmwareVersion?
+    private(set) var ltcVersion: LTCVersion?
 
     private let queue: HeadsetCommandQueue
     private var fetchTask: Task<Void, Never>?
@@ -40,6 +41,15 @@ final class HeadsetIdentityStore {
             if firmware == nil {
                 firmware = try? await queue.perform(FirmwareVersionCommand())
             }
+        }
+    }
+    
+    func refreshLtcVersion() {
+        guard fetchTask == nil else { return }
+        fetchTask = Task { [weak self] in
+            defer { self?.fetchTask = nil }
+            guard let self else { return }
+            ltcVersion = try? await queue.perform(LtcVersionCommand())
         }
     }
 

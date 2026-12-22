@@ -95,8 +95,10 @@ struct WriteSettingCommand: HeadsetCommand {
 
 // MARK: - Identity
 
+/// Part number query. Separate command family (`0x0c`) with fixed trailing bytes.
+/// Response will be a set of bytes to translate into ASCII.
 struct PartNumberCommand: HeadsetCommand {
-    var packet: Data { LTCPacket.partNumberQuery }
+    var packet = Data([0x00, 0x1d, 0x40, 0x0c, 0x00, 0x00, 0x00, 0x2f])
     var timeout: Duration { .seconds(5) }
     var priority: CommandPriority { .high }
 
@@ -105,11 +107,24 @@ struct PartNumberCommand: HeadsetCommand {
     func parse(_ data: Data) throws -> KnownProduct { try KnownProduct.parse(data) }
 }
 
+/// Firmware version query.
+/// Response will be a set of bytes to translate into ASCII.
 struct FirmwareVersionCommand: HeadsetCommand {
-    var packet: Data { LTCPacket.firmwareVersionQuery }
+    var packet = Data([0x00, 0x1d, 0x40, 0x01])
     var timeout: Duration { .seconds(5) }
     var priority: CommandPriority { .high }
 
     func accepts(_ data: Data) -> Bool { data.starts(with: FirmwareVersion.responseHeader) }
     func parse(_ data: Data) throws -> FirmwareVersion { try FirmwareVersion.parse(data) }
+}
+
+/// LTC version query. Only returns a valid value when LTC is enabled.
+/// Response will be a set of four bytes, representing the version 01.02.03.04.
+struct LtcVersionCommand: HeadsetCommand {
+    var packet = Data([0x00, 0x1d, 0x40, 0x2c, 0x00, 0x0d, 0x04])
+    var timeout: Duration { .seconds(5) }
+    var priority: CommandPriority { .high }
+    
+    func accepts(_ data: Data) -> Bool { data.starts(with: LTCVersion.responseHeader) }
+    func parse(_ data: Data) throws -> LTCVersion { try LTCVersion.parse(data) }
 }

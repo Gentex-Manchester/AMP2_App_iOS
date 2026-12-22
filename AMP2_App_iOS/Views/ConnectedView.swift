@@ -171,6 +171,10 @@ struct ConnectedView: View {
                     RegionsView()
                 }
             }
+            
+            SettingRow(title: String(localized: "Version Information")) {
+                VersionInformationView()
+            }
         }
     }
 }
