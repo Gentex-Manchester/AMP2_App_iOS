@@ -76,14 +76,12 @@ final class HeadsetSession: NSObject {
 
     /// Last successful headset, so launches skip scanning. A per-app UUID, not a
     /// hardware address, so plain UserDefaults is fine.
-    private static let rememberedHeadsetKey = "lastConnectedHeadsetIdentifier"
-    
     private var rememberedIdentifier: UUID? {
         get {
-            UserDefaults.standard.string(forKey: Self.rememberedHeadsetKey).flatMap(UUID.init(uuidString:))
+            UserDefaults.standard.string(forKey: "lastConnectedHeadsetIdentifier").flatMap(UUID.init(uuidString:))
         }
         set {
-            UserDefaults.standard.set(newValue?.uuidString, forKey: Self.rememberedHeadsetKey)
+            UserDefaults.standard.set(newValue?.uuidString, forKey: "lastConnectedHeadsetIdentifier")
         }
     }
     
@@ -168,14 +166,9 @@ final class HeadsetSession: NSObject {
         discoveredHeadsets = known
 
         if !known.isEmpty, mode == .headsetsOnly {
-            isDiscovering = false
             autoConnectIfUnambiguous()
-            // Keep the loop alive, or one unusable candidate ends discovery
-            // for the session.
-            scheduleRediscovery()
-            return
         }
-
+        
         // Unfiltered: the headset advertises no services.
         centralManager.scanForPeripherals(
             withServices: nil,
@@ -241,28 +234,21 @@ final class HeadsetSession: NSObject {
 
     private func scanDidTimeOut() {
         stopDiscovery()
-
-        guard !discoveredHeadsets.isEmpty else {
-            if case .disconnected = state { state = .failed(.noHeadsetFound) }
-            scheduleRediscovery()
-            return
-        }
-
         autoConnectIfUnambiguous()
+        
+        if case .disconnected = state {
+            state = .failed(.noHeadsetFound)
+        }
+        
+        scheduleRediscovery()
     }
 
-    /// Connects to the remembered headset or a sole candidate. Otherwise the user
-    /// picks (Gentex doc requirement); guessing could grab a colleague's headset.
+    /// Connects to the remembered headset, if one is available
     private func autoConnectIfUnambiguous() {
-        // Not just `.disconnected`: a power-cycled headset leaves
-        // `.failed(.disconnected)`, and it was found but never connected.
         guard state.allowsNewConnection else { return }
 
         if let remembered = discoveredHeadsets.first(where: { $0.id == rememberedIdentifier }) {
             connect(remembered)
-        } else if discoveredHeadsets.count >= 1 {
-            // If one or more new headsets are connected, attempt to connect to the first one
-            connect(discoveredHeadsets[0])
         }
     }
 
@@ -300,8 +286,6 @@ final class HeadsetSession: NSObject {
         centralManager.cancelPeripheralConnection(target)
         state = .failed(.connectionFailed(detail: String(localized: "The headset did not answer in time.")))
         
-        // Reset the remembered device so that a new one can be easily connected
-        rememberedIdentifier = nil
         resetConnectionState()
         scheduleRediscovery()
     }
