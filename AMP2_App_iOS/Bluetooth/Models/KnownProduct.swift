@@ -11,6 +11,8 @@ import Foundation
 /// is not branched on — custom teams work on every headset.
 struct KnownProduct: Equatable, Sendable {
 
+    static let packet: [UInt8] = [0x00, 0x1d, 0x40, 0x0c, 0x00, 0x00, 0x00, 0x2f]
+    
     /// Echoes the query's trailing bytes.
     static let responseHeader: [UInt8] = [0x00, 0x1d, 0x41, 0x0c, 0x00, 0x00, 0x00, 0x2f]
 
@@ -49,27 +51,6 @@ struct KnownProduct: Equatable, Sendable {
         case "1004257-2261-1311": return "headset_rangergreen"
         case "1004257-1201-1201": return "headset_tan"
         default: return nil
-        }
-    }
-
-    enum RegionLock: Equatable, Sendable {
-        case northAmerica
-        case europe
-    }
-
-    /// Kit digit: third-from-last of the final eight digits (`12011201` → `2`, unlocked).
-    ///
-    /// Zone writes failing on the dev unit are a firmware bug (Gentex, Aug 25 2026), not a lock.
-    /// Never checked against a known-locked unit; a wrong rule hides Region on unlocked
-    /// headsets, so confirm with Gentex first. See `docs/ble-protocol.md` §8.
-    var regionLock: RegionLock? {
-        let digits = partNumber.filter(\.isNumber)
-        guard digits.count >= 8 else { return nil }
-        let lastEight = Array(digits.suffix(8))
-        switch lastEight[lastEight.count - 3] {
-        case "0": return .northAmerica
-        case "3": return .europe
-        default: return nil  // 1 and 2 are unlocked
         }
     }
 

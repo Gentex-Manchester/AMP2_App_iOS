@@ -15,7 +15,7 @@ struct ConnectedView: View {
     @State private var showAlert = false
     
     var body: some View {
-        let disabledBg = MediaItem(
+        let enabledBg = MediaItem(
             name: "grid_active",
             type: .gif,
         )
@@ -37,11 +37,13 @@ struct ConnectedView: View {
                 },
                 secondaryContent: {
                     VStack(spacing: 16) {
-                        ltcModeSection
+                        if headsetStack.identity.hardwareSupport?.supportsLtc == true {
+                            ltcModeSection
+                        }
                         settingsLinks
                     }
                 },
-                primaryContentBg: disabledBg,
+                primaryContentBg: enabledBg,
                 isLandscape: isLandscape
             )
         }
@@ -146,29 +148,32 @@ struct ConnectedView: View {
 
     private var settingsLinks: some View {
         VStack(spacing: 16) {
-            if headsetStack.settings.values.ltcMode == .vad {
-                SettingRow(title: LTCSetting.vadThreshold.displayName) {
-                    VADThresholdView()
+            // Hidden on non-LTC headsets.
+            if headsetStack.identity.hardwareSupport?.supportsLtc == true {
+                if headsetStack.settings.values.ltcMode == .vad {
+                    SettingRow(title: LTCSetting.vadThreshold.displayName) {
+                        VADThresholdView()
+                    }
                 }
-            }
-            
-            SettingRow(title: String(localized: "LTC Team")) {
-                TeamsView()
-            }
-            SettingRow(title: String(localized: "LTC Key")) {
-                LTCKeyView()
-            }
-            SettingRow(title: String(localized: "LTC Volume")) {
-                LTCVolumeView()
-            }
-            SettingRow(title: String(localized: "LTC Power")) {
-                TxPowerView()
-            }
+                
+                SettingRow(title: String(localized: "LTC Team")) {
+                    TeamsView()
+                }
+                SettingRow(title: String(localized: "LTC Key")) {
+                    LTCKeyView()
+                }
+                SettingRow(title: String(localized: "LTC Volume")) {
+                    LTCVolumeView()
+                }
+                SettingRow(title: String(localized: "LTC Power")) {
+                    TxPowerView()
+                }
 
-            // Hidden on region-locked headsets, which reject zone changes.
-            if headsetStack.identity.product?.regionLock == nil {
-                SettingRow(title: String(localized: "LTC Zone")) {
-                    RegionsView()
+                // Hidden on region-locked headsets, which reject zone changes.
+                if headsetStack.identity.hardwareSupport?.supportsRegionLock == false {
+                    SettingRow(title: String(localized: "LTC Zone")) {
+                        RegionsView()
+                    }
                 }
             }
             

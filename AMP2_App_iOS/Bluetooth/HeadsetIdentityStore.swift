@@ -15,6 +15,7 @@ final class HeadsetIdentityStore {
     /// `nil` until the headset answers.
     private(set) var product: KnownProduct?
     private(set) var firmware: FirmwareVersion?
+    private(set) var hardwareSupport: HardwareSupport?
     private(set) var ltcVersion: LTCVersion?
 
     private let queue: HeadsetCommandQueue
@@ -41,6 +42,9 @@ final class HeadsetIdentityStore {
             if firmware == nil {
                 firmware = try? await queue.perform(FirmwareVersionCommand())
             }
+            if hardwareSupport == nil {
+                hardwareSupport = try? await queue.perform(HardwareSupportCommand())
+            }
         }
     }
     
@@ -56,7 +60,10 @@ final class HeadsetIdentityStore {
     private func clear() {
         fetchTask?.cancel()
         fetchTask = nil
+        
         product = nil
         firmware = nil
+        ltcVersion = nil
+        hardwareSupport = nil
     }
 }

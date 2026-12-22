@@ -52,10 +52,13 @@ struct PacketConsoleView: View {
             }
             if let partNumber = headsetStack.identity.product {
                 row("Part number", partNumber.partNumber)
-                row("Region lock", regionLockText(partNumber.regionLock))
             }
             if let firmwareVersion = headsetStack.identity.firmware {
                 row("Firmware version", firmwareVersion.versionNumber)
+            }
+            if let hardwareSupport = headsetStack.identity.hardwareSupport {
+                row("Supports LTC", hardwareSupport.supportsLtc ? "True" : "False")
+                row("Region lock on", hardwareSupport.supportsRegionLock ? "True" : "False")
             }
             if let lastError {
                 Text(lastError)
@@ -82,14 +85,6 @@ struct PacketConsoleView: View {
         case .connecting: return "connecting…"
         case .connected: return "connected"
         case .failed(let error): return "failed — \(error.localizedDescription)"
-        }
-    }
-
-    private func regionLockText(_ lock: KnownProduct.RegionLock?) -> String {
-        switch lock {
-        case .northAmerica: return "North America (selector hidden)"
-        case .europe: return "Europe (selector hidden)"
-        case nil: return "none (selector shown)"
         }
     }
 

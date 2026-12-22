@@ -12,6 +12,8 @@ import Foundation
 
 struct LTCVersion: Equatable, Sendable {
 
+    static let packet: [UInt8] = [0x00, 0x1d, 0x40, 0x0c, 0x00, 0x00, 0x00, 0x2f]
+    
     /// Echoes the query's trailing bytes.
     static let responseHeader: [UInt8] = [0x00, 0x1d, 0x41, 0x2c]
 

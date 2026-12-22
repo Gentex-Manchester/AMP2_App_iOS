@@ -98,8 +98,8 @@ struct WriteSettingCommand: HeadsetCommand {
 /// Part number query. Separate command family (`0x0c`) with fixed trailing bytes.
 /// Response will be a set of bytes to translate into ASCII.
 struct PartNumberCommand: HeadsetCommand {
-    var packet = Data([0x00, 0x1d, 0x40, 0x0c, 0x00, 0x00, 0x00, 0x2f])
-    var timeout: Duration { .seconds(5) }
+    var packet = Data(KnownProduct.packet)
+    var timeout: Duration { .seconds(0.1) }
     var priority: CommandPriority { .high }
 
     // Header `00 1d 41 0c` is unique to this reply, so be strict.
@@ -110,19 +110,28 @@ struct PartNumberCommand: HeadsetCommand {
 /// Firmware version query.
 /// Response will be a set of bytes to translate into ASCII.
 struct FirmwareVersionCommand: HeadsetCommand {
-    var packet = Data([0x00, 0x1d, 0x40, 0x01])
-    var timeout: Duration { .seconds(5) }
+    var packet = Data(FirmwareVersion.packet)
+    var timeout: Duration { .seconds(0.1) }
     var priority: CommandPriority { .high }
 
     func accepts(_ data: Data) -> Bool { data.starts(with: FirmwareVersion.responseHeader) }
     func parse(_ data: Data) throws -> FirmwareVersion { try FirmwareVersion.parse(data) }
 }
 
+struct HardwareSupportCommand: HeadsetCommand {
+    var packet = Data(HardwareSupport.packet)
+    var timeout: Duration { .seconds(0.1) }
+    var priority: CommandPriority { .high }
+
+    func accepts(_ data: Data) -> Bool { data.starts(with: HardwareSupport.responseHeader) }
+    func parse(_ data: Data) throws -> HardwareSupport { try HardwareSupport.parse(data) }
+}
+
 /// LTC version query. Only returns a valid value when LTC is enabled.
 /// Response will be a set of four bytes, representing the version 01.02.03.04.
 struct LtcVersionCommand: HeadsetCommand {
-    var packet = Data([0x00, 0x1d, 0x40, 0x2c, 0x00, 0x0d, 0x04])
-    var timeout: Duration { .seconds(5) }
+    var packet = Data(LTCVersion.packet)
+    var timeout: Duration { .seconds(0.1) }
     var priority: CommandPriority { .high }
     
     func accepts(_ data: Data) -> Bool { data.starts(with: LTCVersion.responseHeader) }

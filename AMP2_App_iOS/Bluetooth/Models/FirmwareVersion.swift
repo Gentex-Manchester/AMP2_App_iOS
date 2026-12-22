@@ -9,6 +9,8 @@ import Foundation
 
 struct FirmwareVersion: Equatable, Sendable {
 
+    static let packet: [UInt8] = [0x00, 0x1d, 0x40, 0x2c, 0x00, 0x0d, 0x04]
+    
     /// Echoes the query's trailing bytes.
     static let responseHeader: [UInt8] = [0x00, 0x1d, 0x41, 0x01]
 
