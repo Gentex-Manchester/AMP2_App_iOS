@@ -106,7 +106,7 @@ final class HeadsetSettingsSync {
     private func poll(_ setting: LTCSetting) async {
         // Polls are droppable: timeouts, cancellation and disconnects are all
         // "try again next heartbeat", so the error is deliberately ignored.
-        guard let value = try? await queue.perform(ReadSettingCommand(setting: setting)) else {
+        guard let value = try? await queue.perform(ReadLTCSettingCommand(setting: setting)) else {
             return
         }
         reconcile(value, for: setting)
@@ -126,7 +126,7 @@ final class HeadsetSettingsSync {
         beginLull()
 
         // `submit` enqueues synchronously, so rapid writes keep their order.
-        let handle = queue.submit(WriteSettingCommand(setting: setting, value: value))
+        let handle = queue.submit(WriteLTCSettingCommand(setting: setting, value: value))
         Task { [weak self] in
             do {
                 try await handle.value
@@ -146,8 +146,8 @@ final class HeadsetSettingsSync {
 
     private static func reason(for error: Error) -> WriteFailure.Reason {
         switch error {
-        case WriteSettingCommand.Failure.rejected:        return .rejected
-        case WriteSettingCommand.Failure.unreadableReply: return .unreadableReply
+        case WriteLTCSettingCommand.Failure.rejected:        return .rejected
+        case WriteLTCSettingCommand.Failure.unreadableReply: return .unreadableReply
         case HeadsetError.responseTimeout:                return .noResponse
         default:                                          return .couldNotSend
         }

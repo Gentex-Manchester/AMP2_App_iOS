@@ -43,7 +43,7 @@ extension HeadsetCommand {
 
 // MARK: - Settings
 
-struct ReadSettingCommand: HeadsetCommand {
+struct ReadLTCSettingCommand: HeadsetCommand {
     let setting: LTCSetting
 
     var priority: CommandPriority { .low }
@@ -66,7 +66,7 @@ struct ReadSettingCommand: HeadsetCommand {
     enum Failure: Error { case noValue }
 }
 
-struct WriteSettingCommand: HeadsetCommand {
+struct WriteLTCSettingCommand: HeadsetCommand {
     let setting: LTCSetting
     let value: [UInt8]
 
@@ -91,6 +91,15 @@ struct WriteSettingCommand: HeadsetCommand {
     }
 
     enum Failure: Error, Equatable { case rejected, unreadableReply }
+}
+
+struct ReadUserSettingsCommand: HeadsetCommand {
+    var packet = Data(ReadUserSettings.packet)
+    var timeout: Duration { .seconds(0.1) }
+    var priority: CommandPriority { .high }
+
+    func accepts(_ data: Data) -> Bool { data.starts(with: ReadUserSettings.responseHeader) }
+    func parse(_ data: Data) throws -> UserSettings { try ReadUserSettings.parse(data) }
 }
 
 // MARK: - Identity

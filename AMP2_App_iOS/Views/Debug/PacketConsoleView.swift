@@ -60,6 +60,13 @@ struct PacketConsoleView: View {
                 row("Supports LTC", hardwareSupport.supportsLtc ? "True" : "False")
                 row("Region lock on", hardwareSupport.supportsRegionLock ? "True" : "False")
             }
+            if let userSettings = headsetStack.identity.userSettings {
+                row("Battery chemistry", userSettings.batteryChemistry?.displayName ?? "Not provided")
+                row("BT enabled at start", userSettings.btEnabledAtStart ? "True" : "False")
+                row("BT paired", userSettings.btPaired ? "True" : "False")
+                row("HT volume at start", userSettings.htVolumeAtStart?.displayName ?? "Not provided")
+                row("Use boom mic", userSettings.useBoomMic ? "True" : "False")
+            }
             if let lastError {
                 Text(lastError)
                     .font(.system(size: 13, design: .monospaced))

@@ -17,6 +17,9 @@ final class HeadsetIdentityStore {
     private(set) var firmware: FirmwareVersion?
     private(set) var hardwareSupport: HardwareSupport?
     private(set) var ltcVersion: LTCVersion?
+    
+    // TODO: Placeholder to prove functionality, should be part of LTC command cycle (or an equivalent)
+    private(set) var userSettings: UserSettings?
 
     private let queue: HeadsetCommandQueue
     private var fetchTask: Task<Void, Never>?
@@ -45,6 +48,9 @@ final class HeadsetIdentityStore {
             if hardwareSupport == nil {
                 hardwareSupport = try? await queue.perform(HardwareSupportCommand())
             }
+            if userSettings == nil {
+                userSettings = try? await queue.perform(ReadUserSettingsCommand())
+            }
         }
     }
     
@@ -65,5 +71,6 @@ final class HeadsetIdentityStore {
         firmware = nil
         ltcVersion = nil
         hardwareSupport = nil
+        userSettings = nil
     }
 }
