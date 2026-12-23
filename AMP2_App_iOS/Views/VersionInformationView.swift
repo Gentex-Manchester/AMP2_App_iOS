@@ -63,3 +63,8 @@ struct VersionInformationView: View {
         }
     }
 }
+
+#Preview {
+    VersionInformationView()
+        .environment(HeadsetStack())
+}

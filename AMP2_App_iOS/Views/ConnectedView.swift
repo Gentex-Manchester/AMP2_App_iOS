@@ -68,7 +68,7 @@ struct ConnectedView: View {
         var body: some View {
             VStack(spacing: 12) {
                 let imageAsset = headsetStack.identity.product?.imageAsset ?? "headset_tan"
-                let displayName = headsetStack.identity.product?.displayName ?? String(localized: "No name detected")
+                let displayName = headsetStack.identity.product?.displayName ?? String(localized: "Unknown")
                 
                 if (isLandscape) {
                     Spacer()
@@ -185,5 +185,12 @@ struct ConnectedView: View {
         .background(Color("SurfaceVariant"))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 16)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ConnectedView()
+            .environment(HeadsetStack())
     }
 }

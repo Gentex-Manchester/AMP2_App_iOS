@@ -73,3 +73,10 @@ struct LTCKeyView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        LTCKeyView()
+            .environment(HeadsetStack())
+    }
+}

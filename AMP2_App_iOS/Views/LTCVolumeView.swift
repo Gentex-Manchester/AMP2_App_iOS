@@ -64,3 +64,10 @@ struct LTCVolumeView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        LTCVolumeView()
+            .environment(HeadsetStack())
+    }
+}

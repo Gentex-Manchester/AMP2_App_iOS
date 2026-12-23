@@ -67,3 +67,10 @@ struct TxPowerView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        TxPowerView()
+            .environment(HeadsetStack())
+    }
+}

@@ -56,3 +56,10 @@ struct SelectDeviceView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+#Preview {
+    NavigationStack {
+        SelectDeviceView()
+            .environment(HeadsetStack())
+    }
+}

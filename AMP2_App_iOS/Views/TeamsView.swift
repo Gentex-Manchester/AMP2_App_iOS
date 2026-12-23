@@ -87,3 +87,10 @@ struct TeamsView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        TeamsView()
+            .environment(HeadsetStack())
+    }
+}

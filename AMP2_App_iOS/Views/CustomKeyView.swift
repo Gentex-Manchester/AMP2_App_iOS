@@ -91,3 +91,10 @@ struct CustomKeyView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        CustomKeyView()
+            .environment(HeadsetStack())
+    }
+}

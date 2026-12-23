@@ -67,3 +67,10 @@ struct VADThresholdView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        VADThresholdView()
+            .environment(HeadsetStack())
+    }
+}

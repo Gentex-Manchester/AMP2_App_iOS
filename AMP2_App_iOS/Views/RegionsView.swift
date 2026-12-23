@@ -64,3 +64,10 @@ struct RegionsView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        RegionsView()
+            .environment(HeadsetStack())
+    }
+}

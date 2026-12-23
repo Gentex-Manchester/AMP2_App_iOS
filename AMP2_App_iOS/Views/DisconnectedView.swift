@@ -127,3 +127,10 @@ struct DisconnectedView: View {
         return String(localized: "Connect over Bluetooth")
     }
 }
+
+#Preview {
+    NavigationStack {
+        DisconnectedView()
+            .environment(HeadsetStack())
+    }
+}

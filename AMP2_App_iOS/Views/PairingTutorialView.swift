@@ -72,3 +72,10 @@ struct PairingTutorialView: View {
         }
     }
 }
+
+#Preview {
+    NavigationStack {
+        PairingTutorialView()
+            .environment(HeadsetStack())
+    }
+}
