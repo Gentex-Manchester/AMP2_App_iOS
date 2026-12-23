@@ -20,22 +20,51 @@ struct ConnectedView: View {
             type: .gif,
         )
         
+        let identity = headsetStack.identity
+        let identityNotVerified = identity.firmware == nil && identity.hardwareSupport == nil
+        
         GeometryReader { geometry in
             let isLandscape = geometry.size.width > geometry.size.height
             
-            HeroLayout(
-                primaryContent: {
-                    headerSection(
-                        headsetStack: headsetStack,
-                        isLandscape: isLandscape
-                    )
-                },
-                secondaryContent: {
-                    settingsList
-                },
-                primaryContentBg: enabledBg,
-                isLandscape: isLandscape
-            )
+            ZStack {
+                HeroLayout(
+                    primaryContent: {
+                        headerSection(
+                            headsetStack: headsetStack,
+                            isLandscape: isLandscape
+                        )
+                    },
+                    secondaryContent: {
+                        settingsList
+                    },
+                    primaryContentBg: enabledBg,
+                    isLandscape: isLandscape
+                )
+                
+                if (identityNotVerified) {
+                    Color("Background")
+                        .opacity(0.8)
+                        .ignoresSafeArea()
+                    
+                    VStack(alignment: .center, spacing: 8) {
+                        ProgressView()
+                            .foregroundStyle(Color("OnBackground"))
+                            .scaleEffect(1.5)
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .top
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        
+                        Text("Attempting to identify your headset… if this operation cannot be completed, this headset may be incompatible.")
+                            .appTextStyle(.body)
+                            .foregroundStyle(Color("OnBackground"))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
         }
         .navigationTitle("My AMP®")
         .navigationBarTitleDisplayMode(.inline)
