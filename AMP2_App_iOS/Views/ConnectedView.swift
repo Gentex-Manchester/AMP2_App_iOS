@@ -38,7 +38,8 @@ struct ConnectedView: View {
                         settingsList
                     },
                     primaryContentBg: enabledBg,
-                    isLandscape: isLandscape
+                    isLandscape: isLandscape,
+                    isScrollable: true
                 )
                 
                 if (identityNotVerified) {

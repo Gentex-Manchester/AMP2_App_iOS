@@ -55,12 +55,13 @@ struct DisconnectedView: View {
                                 }
                             }
                         )
-                        .padding(.horizontal, 26)
-                        .padding(.bottom, 40)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 24)
                     }
                 },
                 primaryContentBg: disabledBg,
-                isLandscape: isLandscape
+                isLandscape: isLandscape,
+                isScrollable: false
             )
         }
         .navigationTitle("Home")

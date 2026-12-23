@@ -13,15 +13,18 @@ struct HeroLayout<Primary: View, Secondary: View>: View {
     let secondaryContent: Secondary
     let primaryContentBg: MediaItem
     let isLandscape: Bool
+    let isScrollable: Bool
 
     init(
         @ViewBuilder primaryContent: () -> Primary,
         @ViewBuilder secondaryContent: () -> Secondary,
         primaryContentBg: MediaItem,
-        isLandscape: Bool
+        isLandscape: Bool,
+        isScrollable: Bool
     ) {
         self.primaryContentBg = primaryContentBg
         self.isLandscape = isLandscape
+        self.isScrollable = isScrollable
         self.primaryContent = primaryContent()
         self.secondaryContent = secondaryContent()
     }
@@ -62,16 +65,26 @@ struct HeroLayout<Primary: View, Secondary: View>: View {
                 .clipped()
                 
                 // Right column
-                ScrollView {
+                if (isScrollable) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Spacer()
+                                .frame(height: 64)
+                            
+                            secondaryContent
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .frame(width: geometry.size.width * 0.5)
+                } else {
                     VStack(spacing: 0) {
                         Spacer()
                             .frame(height: 64)
                         
                         secondaryContent
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: geometry.size.width * 0.5)
                 }
-                .frame(width: geometry.size.width * 0.5)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
@@ -83,7 +96,44 @@ struct HeroLayout<Primary: View, Secondary: View>: View {
         GeometryReader { geometry in
             let isCompact = geometry.size.height < 700
 
-            ScrollView {
+            if (isScrollable) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        VStack() {
+                            Spacer()
+                                .frame(height: isCompact ? 16 : 128)
+
+                            primaryContent
+                                .frame(maxWidth: .infinity, alignment: .center)
+
+                            Spacer()
+                                .frame(height: 16)
+                        }
+                        .frame(width: geometry.size.width)
+                        .background {
+                            GeometryReader { sectionGeometry in
+                                imageContent(primaryContentBg)
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(
+                                        width: sectionGeometry.size.width
+                                            + sectionGeometry.safeAreaInsets.leading
+                                            + sectionGeometry.safeAreaInsets.trailing,
+                                        height: sectionGeometry.size.height
+                                    )
+                                    .clipped()
+                                    .stretchy()
+                                    .ignoresSafeArea(edges: .horizontal)
+                            }
+                        }
+
+                        Spacer()
+                            .frame(height: 16)
+
+                        secondaryContent
+                    }
+                }
+                .ignoresSafeArea(edges: .top)
+            } else {
                 VStack(spacing: 0) {
                     VStack() {
                         Spacer()
@@ -117,8 +167,8 @@ struct HeroLayout<Primary: View, Secondary: View>: View {
 
                     secondaryContent
                 }
+                .ignoresSafeArea(edges: .top)
             }
-            .ignoresSafeArea(edges: .top)
         }
     }
 }
@@ -149,6 +199,7 @@ private func imageContent(
             Text("Secondary Content")
         },
         primaryContentBg: mediaItem,
-        isLandscape: false
+        isLandscape: false,
+        isScrollable: true
     )
 }
