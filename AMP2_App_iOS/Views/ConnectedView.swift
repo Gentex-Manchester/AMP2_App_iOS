@@ -25,23 +25,13 @@ struct ConnectedView: View {
             
             HeroLayout(
                 primaryContent: {
-                    if (isLandscape) {
-                        Spacer()
-                            .frame(height: 40)
-                    }
-                    headerSection
-                    if (isLandscape) {
-                        Spacer()
-                            .frame(height: 32)
-                    }
+                    headerSection(
+                        headsetStack: headsetStack,
+                        isLandscape: isLandscape
+                    )
                 },
                 secondaryContent: {
-                    VStack(spacing: 16) {
-                        if headsetStack.identity.hardwareSupport?.supportsLtc == true {
-                            ltcModeSection
-                        }
-                        settingsLinks
-                    }
+                    settingsList
                 },
                 primaryContentBg: enabledBg,
                 isLandscape: isLandscape
@@ -71,39 +61,92 @@ struct ConnectedView: View {
     }
 
     // MARK: - Header
-
-    // TODO: Adjust content based on current headset PN
-    private var headerSection: some View {
-        VStack(spacing: 12) {
-            let imageAsset = headsetStack.identity.product?.imageAsset ?? "headset_tan"
-            let displayName = headsetStack.identity.product?.displayName ?? String(localized: "No name detected")
-            
-            Image(imageAsset)
-                .resizable()
-                .scaledToFit()
-                .frame(maxHeight: 250)
-            
-            Image("ops_core_logo")
-                .resizable()
-                .scaledToFit()
-                .frame(maxHeight: 35)
-            
-            VStack(spacing: 4) {
-                Text(displayName)
-                    .appTextStyle(.header1)
-                    .foregroundStyle(Color("OnBackground"))
+    struct headerSection: View {
+        let headsetStack: HeadsetStack
+        let isLandscape: Bool
+        
+        var body: some View {
+            VStack(spacing: 12) {
+                let imageAsset = headsetStack.identity.product?.imageAsset ?? "headset_tan"
+                let displayName = headsetStack.identity.product?.displayName ?? String(localized: "No name detected")
                 
-                Text(headsetStack.identity.product?.partNumber ?? String(localized: "No serial number detected"))
-                    .appTextStyle(.subbody)
-                    .foregroundStyle(Color("OnBackground"))
-                    .opacity(0.5)
+                if (isLandscape) {
+                    Spacer()
+                        .frame(height: 40)
+                }
+                
+                Image(imageAsset)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 250)
+                
+                Image("ops_core_logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 35)
+                
+                VStack(spacing: 4) {
+                    Text(displayName)
+                        .appTextStyle(.header1)
+                        .foregroundStyle(Color("OnBackground"))
+                    
+                    Text(headsetStack.identity.product?.partNumber ?? String(localized: "No serial number detected"))
+                        .appTextStyle(.subbody)
+                        .foregroundStyle(Color("OnBackground"))
+                        .opacity(0.5)
+                }
+                
+                if (isLandscape) {
+                    Spacer()
+                        .frame(height: 32)
+                }
             }
         }
     }
 
+    // MARK: - Settings
+
+    private var settingsList: some View {
+        VStack(spacing: 16) {
+            // Hidden on non-LTC headsets.
+            if headsetStack.identity.hardwareSupport?.supportsLtc == true {
+                ltcModeSection
+                
+                if headsetStack.settings.values.ltcMode == .vad {
+                    SettingRow(title: LTCSetting.vadThreshold.displayName) {
+                        VADThresholdView()
+                    }
+                }
+                
+                SettingRow(title: String(localized: "LTC Team")) {
+                    TeamsView()
+                }
+                SettingRow(title: String(localized: "LTC Key")) {
+                    LTCKeyView()
+                }
+                SettingRow(title: String(localized: "LTC Volume")) {
+                    LTCVolumeView()
+                }
+                SettingRow(title: String(localized: "LTC Power")) {
+                    TxPowerView()
+                }
+
+                // Hidden on region-locked headsets, which reject zone changes.
+                if headsetStack.identity.hardwareSupport?.supportsRegionLock == false {
+                    SettingRow(title: String(localized: "LTC Zone")) {
+                        RegionsView()
+                    }
+                }
+            }
+            
+            SettingRow(title: String(localized: "Version Information")) {
+                VersionInformationView()
+            }
+        }
+    }
+    
     // MARK: - LTC Mode
 
-    /// Inline per the 07/07 mock-ups.
     private var ltcModeSection: some View {
         VStack(alignment: .leading) {
             HStack(spacing: 8) {
@@ -142,44 +185,5 @@ struct ConnectedView: View {
         .background(Color("SurfaceVariant"))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 16)
-    }
-
-    // MARK: - Setting Links
-
-    private var settingsLinks: some View {
-        VStack(spacing: 16) {
-            // Hidden on non-LTC headsets.
-            if headsetStack.identity.hardwareSupport?.supportsLtc == true {
-                if headsetStack.settings.values.ltcMode == .vad {
-                    SettingRow(title: LTCSetting.vadThreshold.displayName) {
-                        VADThresholdView()
-                    }
-                }
-                
-                SettingRow(title: String(localized: "LTC Team")) {
-                    TeamsView()
-                }
-                SettingRow(title: String(localized: "LTC Key")) {
-                    LTCKeyView()
-                }
-                SettingRow(title: String(localized: "LTC Volume")) {
-                    LTCVolumeView()
-                }
-                SettingRow(title: String(localized: "LTC Power")) {
-                    TxPowerView()
-                }
-
-                // Hidden on region-locked headsets, which reject zone changes.
-                if headsetStack.identity.hardwareSupport?.supportsRegionLock == false {
-                    SettingRow(title: String(localized: "LTC Zone")) {
-                        RegionsView()
-                    }
-                }
-            }
-            
-            SettingRow(title: String(localized: "Version Information")) {
-                VersionInformationView()
-            }
-        }
     }
 }

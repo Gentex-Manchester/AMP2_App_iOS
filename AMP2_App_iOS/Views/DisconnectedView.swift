@@ -88,13 +88,6 @@ struct DisconnectedView: View {
         .fullScreenCover(isPresented: $showTutorial) {
             NavigationStack {
                 PairingTutorialView()
-                
-                /// Not clear if the ReconnectingTutorialView can work on iOS due to BLE sensitivities
-//                if session.savedHeadset != nil {
-//                    ReconnectingTutorialView()
-//                } else {
-//                    PairingTutorialView()
-//                }
             }
         }
         .alert("Unable to connect", isPresented: $showConnectionIssuePopup) {
