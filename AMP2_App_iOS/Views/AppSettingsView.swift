@@ -8,8 +8,13 @@
 import SwiftUI
 
 struct AppSettingsView: View {
-    @AppStorage("developerOptions") private var developerOptions: Bool = false
-    @State private var tapCount = 0
+    @AppStorage("developerOptions") private var developerOptionsUnlocked: Bool = false
+    
+    @State private var versionTapCount = 0
+    @State private var showingPasswordAlert = false
+    @State private var password = ""
+    
+    private let developerPassword = "Champion328"
     
     var body: some View {
         GeometryReader { geometry in
@@ -25,7 +30,7 @@ struct AppSettingsView: View {
                         OrientationSettingsView()
                     }
             
-                    if (developerOptions) {
+                    if (developerOptionsUnlocked) {
                         SettingRow(
                             title: String(localized: "Developer Options")
                         ) {
@@ -36,16 +41,19 @@ struct AppSettingsView: View {
                     Spacer(minLength: 0)
                     
                     VStack(spacing: 12) {
-                        Button {
-                            tapCount += 1
-                            if tapCount >= 5 {
-                                developerOptions = true
+                        Text(appVersion)
+                            .appTextStyle(.body)
+                            .foregroundStyle(Color("Surface"))
+                            .onTapGesture {
+                                handleVersionTap()
                             }
-                        } label: {
-                            Text(appVersion)
-                                .appTextStyle(.body)
-                                .foregroundStyle(Color("Surface"))
-                        }
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 2.0)
+                                    .onEnded { _ in
+                                        developerOptionsUnlocked = false
+                                        versionTapCount = 0
+                                    }
+                                )
                         
                         Button {
                             // Add function
@@ -72,15 +80,56 @@ struct AppSettingsView: View {
                     .foregroundStyle(Color("OnBackground"))
             }
         }
+        .alert("", isPresented: $showingPasswordAlert) {
+            SecureField("Type to enter...", text: $password)
+
+            Button("Cancel", role: .cancel) {
+                password = ""
+            }
+
+            Button("Continue") {
+                validatePassword()
+            }
+
+        } message: {
+            Text("Please enter the password to access developer settings.")
+        }
+    }
+    
+    // MARK: - Version Tap Detection
+
+    private func handleVersionTap() {
+
+        guard !developerOptionsUnlocked else { return }
+
+        versionTapCount += 1
+
+        if versionTapCount >= 5 {
+            versionTapCount = 0
+            password = ""
+            showingPasswordAlert = true
+        }
+    }
+
+    // MARK: - Password Validation
+
+    private func validatePassword() {
+        if password == developerPassword {
+            developerOptionsUnlocked = true
+            password = ""
+        } else {
+            password = ""
+            showingPasswordAlert = true
+        }
     }
 }
 
 private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
 
-        return String(localized: "App Version: \(version) (\(build))")
-    }
+    return String(localized: "App Version: \(version) (\(build))")
+}
 
 #Preview {
     NavigationStack {
